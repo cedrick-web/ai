@@ -31,6 +31,8 @@ import { generateAi3DObjectBlueprint } from './server/ai3d.ts';
 import {
   executeWanActorMotionTransfer,
   getWanAnimateCapabilities,
+  reserveWanActorMotionTransfer,
+  releaseWanActorMotionTransferReservation,
   type WanActorMotionTransferMode,
 } from './server/wanAnimate.ts';
 import {
@@ -2504,6 +2506,7 @@ async function startServer() {
       return;
     }
 
+    let reservationHandedOff = false;
     try {
       if (projectId) {
         const project = await getProjectForUser(projectId, req.user!.uid);
@@ -2538,6 +2541,13 @@ async function startServer() {
       if (durationSeconds > capabilities.maxClipDurationSeconds) {
         res.status(400).json({
           error: `This local Wan2.2 setup is configured for clips up to ${capabilities.maxClipDurationSeconds} seconds.`,
+        });
+        return;
+      }
+      if (capabilities.busy || !reserveWanActorMotionTransfer()) {
+        res.status(409).json({
+          error: 'The local Wan2.2 GPU is already processing another actor-transfer job. Wait for it to finish before starting another.',
+          code: 'WAN_ANIMATE_GPU_BUSY',
         });
         return;
       }
@@ -2601,6 +2611,7 @@ async function startServer() {
             durationSeconds,
             prompt,
             preserveTargetAudio,
+            reservationHeld: true,
             useRelighting,
             maskIterations,
             maskKernelSize,
@@ -2678,12 +2689,15 @@ async function startServer() {
             }
           }
           await completeRenderJobFailure(jobId, 'ACTOR_MOTION_TRANSFER_FAILED', message).catch(() => {});
+          releaseWanActorMotionTransferReservation();
           console.error('Actor and motion transfer failed:', error);
         }
       });
+      reservationHandedOff = true;
 
       res.status(202).json({ job: mapJobRow(createdJob, null, req.authToken) });
     } catch (error) {
+      if (!reservationHandedOff) releaseWanActorMotionTransferReservation();
       console.error('Actor and motion transfer request failed:', error);
       res.status(500).json({
         error: error instanceof Error ? error.message : 'Could not create actor-transfer job.',
