@@ -185,7 +185,7 @@ export function ActorMotionTransferPage() {
       if (slot === 'identity') {
         setIdentityVideoAssetId(response.asset.id);
         setIdentityStartSeconds(0);
-        setReferenceTimeSeconds(0.5);
+        setReferenceTimeSeconds(usePoseRetargeting ? 0 : 0.5);
         setIdentityFramePreview(null);
       } else {
         setTargetVideoAssetId(response.asset.id);
@@ -469,7 +469,7 @@ export function ActorMotionTransferPage() {
           {renderAssetPicker('identity', identityVideoAssetId, (id) => {
             setIdentityVideoAssetId(id);
             setIdentityStartSeconds(0);
-            setReferenceTimeSeconds(0.5);
+            setReferenceTimeSeconds(usePoseRetargeting ? 0 : 0.5);
             setIdentityFramePreview(null);
           }, identityAsset)}
           {renderAssetPicker('target', targetVideoAssetId, (id) => {
