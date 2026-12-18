@@ -287,8 +287,8 @@ export function calculateCenterCrop(
   return {
     width,
     height,
-    x: Math.floor((sourceWidth - width) / 2),
-    y: Math.floor((sourceHeight - height) / 2),
+    x: Math.floor((sourceWidth - width) / 4) * 2,
+    y: Math.floor((sourceHeight - height) / 4) * 2,
   };
 }
 
@@ -555,8 +555,6 @@ async function remuxTargetAudio(params: {
   targetStartSeconds: number;
   durationSeconds: number;
   targetHasAudio: boolean;
-  generatedWidth: number;
-  generatedHeight: number;
   crop: CenterCropRect;
 }): Promise<void> {
   const videoFilter = `crop=${params.crop.width}:${params.crop.height}:${params.crop.x}:${params.crop.y},setsar=1`;
@@ -835,8 +833,6 @@ export async function executeWanActorMotionTransfer(
       targetStartSeconds: input.targetStartSeconds,
       durationSeconds: window.durationSeconds,
       targetHasAudio: input.preserveTargetAudio && targetProbe.hasAudio,
-      generatedWidth: size.width,
-      generatedHeight: size.height,
       crop: finalCrop,
     });
 
