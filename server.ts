@@ -2465,6 +2465,7 @@ async function startServer() {
     const durationSeconds = Number(req.body?.durationSeconds ?? 4.5);
     const prompt = String(req.body?.prompt || '').trim().slice(0, 1200);
     const preserveTargetAudio = req.body?.preserveTargetAudio !== false;
+    const usePoseRetargeting = req.body?.usePoseRetargeting !== false;
     const useRelighting = req.body?.useRelighting !== false;
     const maskIterations = Number.isFinite(Number(req.body?.maskIterations))
       ? Math.max(0, Math.min(8, Math.round(Number(req.body.maskIterations))))
@@ -2574,6 +2575,7 @@ async function startServer() {
           durationSeconds,
           prompt,
           preserveTargetAudio,
+          usePoseRetargeting,
           useRelighting,
           maskIterations,
           maskKernelSize,
@@ -2611,6 +2613,7 @@ async function startServer() {
             durationSeconds,
             prompt,
             preserveTargetAudio,
+            usePoseRetargeting,
             reservationHeld: true,
             useRelighting,
             maskIterations,
@@ -2656,6 +2659,7 @@ async function startServer() {
               identityStartSeconds,
               targetStartSeconds,
               preserveTargetAudio,
+              poseRetargetingEnabled: mode === 'transfer-reference-performance' && usePoseRetargeting,
               relightingEnabled: useRelighting,
               maskIterations,
               maskKernelSize,
