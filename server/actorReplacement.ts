@@ -232,8 +232,11 @@ export async function getWanActorReplacementTask(taskId: string): Promise<WanTas
 
 export async function downloadWanActorReplacementVideo(videoUrl: string, destinationPath: string): Promise<number> {
   const parsedUrl = new URL(videoUrl);
-  if (parsedUrl.protocol !== 'https:') {
-    throw new Error('DashScope returned a non-HTTPS output URL.');
+  if (
+    parsedUrl.protocol !== 'https:' ||
+    !parsedUrl.hostname.endsWith('.aliyuncs.com')
+  ) {
+    throw new Error('DashScope returned an output URL outside the trusted Alibaba Cloud HTTPS domains.');
   }
   const response = await fetch(parsedUrl, { signal: AbortSignal.timeout(180_000) });
   if (!response.ok || !response.body) {
