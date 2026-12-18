@@ -244,7 +244,7 @@ export function ActorMotionTransferPage() {
         rightsConfirmed,
       });
       setJob(response.job);
-      setNotice('Actor-transfer job submitted to your local Wan2.2 GPU worker.');
+      setNotice('Actor-transfer job submitted to the local Wan2.2 engine.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start the actor-transfer job.');
     } finally {
