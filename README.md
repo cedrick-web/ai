@@ -81,7 +81,7 @@ WAN_ANIMATE_WORKSPACE_DIR=D:\\Wan-Temp
 - Use clips with similar actor proportions and camera framing. Large body-proportion differences, heavy occlusions, fast motion, and crowded backgrounds can cause artifacts.
 - Choose a clear frame from Video A where the person's face and clothing are visible. The selected still becomes the identity reference.
 - Start with short tests (about 4–6 seconds) before rendering longer segments. Model inference can take a long time and needs substantial local GPU memory.
-- In performance-transfer mode, both inputs are trimmed to a common selected duration and normalized to the destination video's supported landscape or portrait frame size. The destination audio is optionally restored after inference.
+- In performance-transfer mode, both inputs are trimmed to a common selected duration and normalized to the destination video's supported landscape or portrait model frame. Padded model borders are cropped back to the destination video's original aspect ratio after inference; the destination audio is optionally restored.
 - Review the generated clip frame by frame. Relighting helps the model adapt the actor to the destination scene, but no model can guarantee perfect identity, anatomy, lighting, occlusion, or frame-to-frame consistency on every shot.
 
 The application checks local readiness and disables the submit action when the Wan model, required checkpoints, Python dependencies, FFmpeg, or CUDA GPU are unavailable. Cloud-hosted deployments without a configured GPU cannot run this local feature; run the API on a compatible GPU workstation/server or attach a self-hosted GPU execution service.
