@@ -2500,6 +2500,14 @@ async function startServer() {
       res.status(400).json({ error: 'Choose two different videos and provide valid clip ranges and a transfer mode.' });
       return;
     }
+    if (mode === 'transfer-reference-performance' && usePoseRetargeting &&
+      Math.abs(referenceTimeSeconds - identityStartSeconds) > 0.05) {
+      res.status(400).json({
+        error: 'When pose retargeting is enabled, the selected identity frame must match the first frame of Video A. Align the Video A start to the identity frame or disable pose retargeting.',
+        code: 'WAN_RETARGET_REFERENCE_MISMATCH',
+      });
+      return;
+    }
     if (!rightsConfirmed) {
       res.status(400).json({
         error: 'Confirm that you have rights and permission to use both videos and the people shown in them.',
