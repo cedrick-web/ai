@@ -714,6 +714,7 @@ export async function executeWanActorMotionTransfer(
       displayTargetHeight,
     );
 
+    fs.mkdirSync(cfg.workspaceDir, { recursive: true });
     jobDirectory = fs.mkdtempSync(path.join(cfg.workspaceDir, 'actor-transfer-'));
     const normalizedIdentity = path.join(jobDirectory, 'identity-driver.mp4');
     const normalizedTarget = path.join(jobDirectory, 'target-scene.mp4');
