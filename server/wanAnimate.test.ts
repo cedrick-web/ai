@@ -29,13 +29,13 @@ test('final output crops model padding to preserve the target video aspect ratio
     x: 160,
     y: 0,
   });
-  assert.deepEqual(calculateCenterCrop(1280, 720, 1, 1), {
+  assert.deepEqual(calculateCenterCrop(1280, 720, 1080, 1080), {
     width: 720,
     height: 720,
     x: 280,
     y: 0,
   });
-  assert.deepEqual(calculateCenterCrop(1280, 720, 21, 9), {
+  assert.deepEqual(calculateCenterCrop(1280, 720, 2100, 900), {
     width: 1280,
     height: 548,
     x: 0,
