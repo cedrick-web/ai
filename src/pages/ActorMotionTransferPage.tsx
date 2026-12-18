@@ -454,8 +454,16 @@ export function ActorMotionTransferPage() {
         </section>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          {renderAssetPicker('identity', identityVideoAssetId, setIdentityVideoAssetId, identityAsset)}
-          {renderAssetPicker('target', targetVideoAssetId, setTargetVideoAssetId, targetAsset)}
+          {renderAssetPicker('identity', identityVideoAssetId, (id) => {
+            setIdentityVideoAssetId(id);
+            setIdentityStartSeconds(0);
+            setReferenceTimeSeconds(0.5);
+            setIdentityFramePreview(null);
+          }, identityAsset)}
+          {renderAssetPicker('target', targetVideoAssetId, (id) => {
+            setTargetVideoAssetId(id);
+            setTargetStartSeconds(0);
+          }, targetAsset)}
         </div>
 
         <section className="rounded-2xl border border-white/10 bg-[#101722] p-4 md:p-5 space-y-4">
