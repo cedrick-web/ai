@@ -60,6 +60,9 @@ export interface WanActorMotionTransferInput {
   durationSeconds: number;
   prompt: string;
   preserveTargetAudio: boolean;
+  useRelighting?: boolean;
+  maskIterations?: number;
+  maskKernelSize?: number;
   onProgress?: (progress: number, stage: string) => void;
 }
 
@@ -301,6 +304,8 @@ export function buildWanPreprocessArgs(params: {
   height: number;
   fps: number;
   replacement: boolean;
+  maskIterations?: number;
+  maskKernelSize?: number;
 }): string[] {
   const args = [
     params.scriptPath,
@@ -318,9 +323,9 @@ export function buildWanPreprocessArgs(params: {
     '--fps',
     String(params.fps),
     '--iterations',
-    '3',
+    String(params.maskIterations ?? 3),
     '--k',
-    '7',
+    String(params.maskKernelSize ?? 7),
     '--w_len',
     '1',
     '--h_len',
@@ -569,6 +574,8 @@ async function runPreprocessor(params: {
   size: WanFrameSize;
   fps: number;
   replacement: boolean;
+  maskIterations?: number;
+  maskKernelSize?: number;
 }): Promise<void> {
   const scriptPath = path.join(
     params.repoDir,
@@ -589,6 +596,8 @@ async function runPreprocessor(params: {
     height: params.size.height,
     fps: params.fps,
     replacement: params.replacement,
+    maskIterations: params.maskIterations,
+    maskKernelSize: params.maskKernelSize,
   });
   await runProcess(params.pythonExecutable, args, {
     cwd: params.repoDir,
@@ -717,6 +726,8 @@ export async function executeWanActorMotionTransfer(
       size,
       fps: cfg.fps,
       replacement: true,
+      maskIterations: input.maskIterations,
+      maskKernelSize: input.maskKernelSize,
     });
     requireFile(path.join(targetProcessed, 'src_pose.mp4'), 'target pose video');
     requireFile(path.join(targetProcessed, 'src_face.mp4'), 'target face video');
@@ -750,7 +761,7 @@ export async function executeWanActorMotionTransfer(
         input.prompt.trim() ||
         'A natural photorealistic live-action performance. Preserve the target scene, camera perspective, background, occlusion, and composition. Match lighting direction, exposure, colour temperature, shadows, skin tones, edge detail, and motion blur. Keep the subject consistent and anatomically plausible.',
       size: size.size,
-      useRelighting: cfg.useRelighting,
+      useRelighting: input.useRelighting ?? cfg.useRelighting,
     });
     await runProcess(cfg.pythonExecutable, inferenceArgs, {
       cwd: cfg.repoDir,
