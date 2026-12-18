@@ -16,6 +16,7 @@ const DEFAULT_MAX_CLIP_SECONDS = 20;
 const DEFAULT_FPS = 30;
 const PROCESS_TIMEOUT_MS = 30 * 60 * 1000;
 const INFERENCE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+let activeWanJob = false;
 
 export type WanActorMotionTransferMode = 'replace-target-actor' | 'transfer-reference-performance';
 
@@ -661,8 +662,6 @@ async function runPreprocessor(params: {
     stage: params.replacement ? 'Target-video segmentation and preprocessing' : 'Reference-motion preprocessing',
   });
 }
-
-let activeWanJob = false;
 
 export function reserveWanActorMotionTransfer(): boolean {
   if (activeWanJob) return false;
