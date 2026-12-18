@@ -467,8 +467,8 @@ async function runActorReplacementJob(params: {
       const progress = Math.min(88, 34 + Math.floor((attempt / maxPolls) * 54));
       await updateRenderJobProgress(jobId, progress);
       if (providerResult.status === 'SUCCEEDED') break;
-      if (providerResult.status === 'FAILED') {
-        throw new Error(providerResult.message || 'The actor-replacement provider reported a failed task.');
+      if (providerResult.status === 'FAILED' || providerResult.status === 'CANCELED') {
+        throw new Error(providerResult.message || `The actor-replacement provider task ended with status ${providerResult.status}.`);
       }
     }
 
