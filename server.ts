@@ -2463,6 +2463,16 @@ async function startServer() {
     const durationSeconds = Number(req.body?.durationSeconds ?? 4.5);
     const prompt = String(req.body?.prompt || '').trim().slice(0, 1200);
     const preserveTargetAudio = req.body?.preserveTargetAudio !== false;
+    const useRelighting = req.body?.useRelighting !== false;
+    const maskIterations = Number.isFinite(Number(req.body?.maskIterations))
+      ? Math.max(0, Math.min(8, Math.round(Number(req.body.maskIterations))))
+      : 3;
+    const requestedMaskKernel = Number.isFinite(Number(req.body?.maskKernelSize))
+      ? Math.max(3, Math.min(15, Math.round(Number(req.body.maskKernelSize))))
+      : 7;
+    const maskKernelSize = requestedMaskKernel % 2 === 0
+      ? Math.min(15, requestedMaskKernel + 1)
+      : requestedMaskKernel;
     const rightsConfirmed = req.body?.rightsConfirmed === true;
     const projectId =
       typeof req.body?.projectId === 'string' && req.body.projectId.trim()
@@ -2554,6 +2564,9 @@ async function startServer() {
           durationSeconds,
           prompt,
           preserveTargetAudio,
+          useRelighting,
+          maskIterations,
+          maskKernelSize,
           modelLicense: 'Apache-2.0',
         },
       });
@@ -2588,6 +2601,9 @@ async function startServer() {
             durationSeconds,
             prompt,
             preserveTargetAudio,
+            useRelighting,
+            maskIterations,
+            maskKernelSize,
             onProgress: (progress) => {
               void updateRenderJobProgress(jobId, Math.max(5, Math.min(99, progress))).catch(() => {});
             },
@@ -2629,7 +2645,9 @@ async function startServer() {
               identityStartSeconds,
               targetStartSeconds,
               preserveTargetAudio,
-              relightingEnabled: process.env.WAN_ANIMATE_USE_RELIGHTING !== '0',
+              relightingEnabled: useRelighting,
+              maskIterations,
+              maskKernelSize,
               cudaDeviceName: result.cudaDeviceName,
               cudaMemoryGb: result.cudaMemoryGb,
               motionSource: mode === 'transfer-reference-performance' ? 'identity-video' : 'target-video',
