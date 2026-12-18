@@ -33,7 +33,8 @@ export function getDashScopeConfig() {
       ? 'https://dashscope.aliyuncs.com'
       : 'https://dashscope-intl.aliyuncs.com';
   const baseUrl = (process.env.DASHSCOPE_API_BASE_URL || fallbackBase).trim().replace(/\/$/, '');
-  return { apiKey, region, baseUrl };
+  const uploadBaseUrl = (process.env.DASHSCOPE_UPLOAD_API_BASE_URL || fallbackBase).trim().replace(/\/$/, '');
+  return { apiKey, region, baseUrl, uploadBaseUrl };
 }
 
 function assertTrustedDashScopeBase(baseUrl: string) {
@@ -48,6 +49,7 @@ export function isDashScopeConfigured(): boolean {
     const config = getDashScopeConfig();
     if (!config.apiKey) return false;
     assertTrustedDashScopeBase(config.baseUrl);
+    assertTrustedDashScopeBase(config.uploadBaseUrl);
     return true;
   } catch {
     return false;
@@ -99,6 +101,7 @@ function requireDashScopeCredentials() {
     throw new Error('Actor replacement is not configured. Add DASHSCOPE_API_KEY to the server environment.');
   }
   assertTrustedDashScopeBase(config.baseUrl);
+  assertTrustedDashScopeBase(config.uploadBaseUrl);
   return config;
 }
 
@@ -124,7 +127,7 @@ async function readJsonResponse(response: Response, action: string): Promise<Rec
 
 export async function uploadDashScopeTemporaryFile(filePath: string): Promise<string> {
   const config = requireDashScopeCredentials();
-  const policyUrl = new URL('/api/v1/uploads', config.baseUrl);
+  const policyUrl = new URL('/api/v1/uploads', config.uploadBaseUrl);
   policyUrl.searchParams.set('action', 'getPolicy');
   policyUrl.searchParams.set('model', WAN_ACTOR_REPLACEMENT_MODEL);
 
