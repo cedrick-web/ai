@@ -61,6 +61,7 @@ export interface WanActorMotionTransferInput {
   durationSeconds: number;
   prompt: string;
   preserveTargetAudio: boolean;
+  usePoseRetargeting?: boolean;
   reservationHeld?: boolean;
   useRelighting?: boolean;
   maskIterations?: number;
@@ -350,6 +351,7 @@ export function buildWanPreprocessArgs(params: {
   replacement: boolean;
   maskIterations?: number;
   maskKernelSize?: number;
+  usePoseRetargeting?: boolean;
 }): string[] {
   const args = [
     params.scriptPath,
@@ -379,7 +381,7 @@ export function buildWanPreprocessArgs(params: {
       '1',
       '--replace_flag',
     );
-  } else {
+  } else if (params.usePoseRetargeting !== false) {
     args.push('--retarget_flag');
   }
   return args;
@@ -628,6 +630,7 @@ async function runPreprocessor(params: {
   replacement: boolean;
   maskIterations?: number;
   maskKernelSize?: number;
+  usePoseRetargeting?: boolean;
 }): Promise<void> {
   const scriptPath = path.join(
     params.repoDir,
@@ -650,6 +653,7 @@ async function runPreprocessor(params: {
     replacement: params.replacement,
     maskIterations: params.maskIterations,
     maskKernelSize: params.maskKernelSize,
+    usePoseRetargeting: params.usePoseRetargeting,
   });
   await runProcess(params.pythonExecutable, args, {
     cwd: params.repoDir,
@@ -784,6 +788,7 @@ export async function executeWanActorMotionTransfer(
         size,
         fps: cfg.fps,
         replacement: false,
+        usePoseRetargeting: input.usePoseRetargeting,
       });
       requireFile(path.join(identityProcessed, 'src_pose.mp4'), 'reference pose video');
       requireFile(path.join(identityProcessed, 'src_face.mp4'), 'reference face video');
