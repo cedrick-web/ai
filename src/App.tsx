@@ -21,6 +21,9 @@ const ThreeStudioPage = lazy(() =>
 const ColorStudioPage = lazy(() =>
   import('./pages/ColorStudioPage').then((m) => ({ default: m.ColorStudioPage })),
 );
+const ActorSwapPage = lazy(() =>
+  import('./pages/ActorSwapPage').then((m) => ({ default: m.ActorSwapPage })),
+);
 const ProductionHubPage = lazy(() =>
   import('./pages/ProductionHubPage').then((m) => ({ default: m.ProductionHubPage })),
 );
@@ -101,6 +104,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AiProductionStudioPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/actor-swap"
+            element={
+              <ProtectedRoute>
+                <ActorSwapPage />
               </ProtectedRoute>
             }
           />
