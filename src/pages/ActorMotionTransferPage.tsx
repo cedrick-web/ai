@@ -421,7 +421,13 @@ export function ActorMotionTransferPage() {
               <Loader2 className="h-4 w-4 animate-spin" /> Checking local model, Python, FFmpeg, and CUDA…
             </div>
           ) : capabilities?.ready ? (
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="space-y-3">
+              {capabilities.busy && (
+                <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-xs text-amber-200">
+                  The local GPU is currently rendering another actor-transfer job. New jobs are temporarily disabled.
+                </div>
+              )}
+              <div className="grid gap-3 md:grid-cols-3">
               <div className="rounded-xl bg-emerald-400/10 p-3">
                 <p className="text-[11px] uppercase tracking-wider text-emerald-300">Ready</p>
                 <p className="mt-1 text-sm font-semibold text-white">{capabilities.cudaDeviceName || 'CUDA GPU detected'}</p>
@@ -433,6 +439,7 @@ export function ActorMotionTransferPage() {
               <div className="rounded-xl bg-white/5 p-3">
                 <p className="text-[11px] uppercase tracking-wider text-slate-500">Clip limit</p>
                 <p className="mt-1 text-sm font-semibold text-white">Up to {capabilities.maxClipDurationSeconds}s per job</p>
+              </div>
               </div>
             </div>
           ) : (
@@ -599,7 +606,7 @@ export function ActorMotionTransferPage() {
             <button
               type="button"
               onClick={() => void handleSubmit()}
-              disabled={!capabilities?.ready || !identityAsset || !targetAsset || sameSourceAndTarget || durationSeconds > availableDurationSeconds || uploadingSlot !== null || submitting || activeJob || !rightsConfirmed}
+              disabled={!capabilities?.ready || capabilities.busy || !identityAsset || !targetAsset || sameSourceAndTarget || durationSeconds > availableDurationSeconds || uploadingSlot !== null || submitting || activeJob || !rightsConfirmed}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-sky-950/30 hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {submitting || activeJob ? <Loader2 className="h-4 w-4 animate-spin" /> : <Activity className="h-4 w-4" />}
