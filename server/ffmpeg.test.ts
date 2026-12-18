@@ -18,6 +18,7 @@ import {
   getRuntimeBinaryPath,
   hasFfmpegFilter,
   parseFfprobeJsonOutput,
+  parseFfprobeKeyframesOutput,
   parseSceneCutsStderr,
   renderTimelineWithFfmpeg,
   selectExportCodecArgs,
@@ -119,6 +120,23 @@ test('selectExportCodecArgs configures libx264, libx265 HEVC, and row-multithrea
 
   const webm = selectExportCodecArgs('webm', 'draft');
   assert.ok(webm.includes('libvpx-vp9') && webm.includes('-row-mt') && webm.includes('libopus'));
+});
+
+test('parseFfprobeKeyframesOutput accepts legacy and modern FFprobe timestamp fields', () => {
+  const parsed = parseFfprobeKeyframesOutput(
+    JSON.stringify({
+      frames: [
+        { pkt_pts_time: '0.000' },
+        { pts_time: '0.500' },
+        { best_effort_timestamp_time: '1.250' },
+      ],
+    }),
+  );
+  assert.deepEqual(parsed, [0, 0.5, 1.25]);
+  assert.deepEqual(
+    parseFfprobeKeyframesOutput(JSON.stringify({ frames: [{ pts_time: '0.1' }, { pts_time: '0.2' }] }), 1),
+    [0.1],
+  );
 });
 
 test('real system FFmpeg & FFprobe generate sample clip and run deep analysis', async () => {
