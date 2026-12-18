@@ -1433,6 +1433,14 @@ export async function prepareActorReplacementIdentityImage(
   if (!stat.size || stat.size > 5 * 1024 * 1024) {
     throw new Error('The selected identity frame could not be prepared below the provider 5 MB image limit.');
   }
+  const imageProbe = await probeMediaFile(outputPath);
+  if (!imageProbe.width || !imageProbe.height || imageProbe.width < 200 || imageProbe.height < 200) {
+    throw new Error('The selected identity frame must be at least 200 pixels wide and high.');
+  }
+  const ratio = imageProbe.width / imageProbe.height;
+  if (ratio < 1 / 3 || ratio > 3) {
+    throw new Error('The identity frame aspect ratio must be between 1:3 and 3:1.');
+  }
 }
 
 /**
