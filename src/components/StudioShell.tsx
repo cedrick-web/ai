@@ -15,6 +15,7 @@ import {
   Settings,
   Sparkles,
   X,
+  UserRound,
 } from 'lucide-react';
 import {
   buildEditorUrl,
@@ -35,6 +36,7 @@ interface StudioShellProps {
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Projects', hint: 'Sequences', icon: FolderKanban },
   { to: '/ai-studio', label: 'AI Director', hint: 'Realism & Ads', icon: Sparkles },
+  { to: '/actor-swap', label: 'Actor Replacement', hint: 'Two-video identity swap', icon: UserRound },
   { to: '/workflows', label: 'Workflows & Bible', hint: 'Pipelines & Rules', icon: GitBranch },
   { to: '/assets', label: 'Media Library', hint: 'Clips & Stills', icon: HardDrive },
   { to: '/renders', label: 'Render Queue', hint: 'Cloud Exports', icon: ListVideo },
