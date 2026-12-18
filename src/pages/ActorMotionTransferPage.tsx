@@ -72,6 +72,22 @@ export function ActorMotionTransferPage() {
   const identityAsset = videoAssets.find((asset) => asset.id === identityVideoAssetId) ?? null;
   const targetAsset = videoAssets.find((asset) => asset.id === targetVideoAssetId) ?? null;
   const activeJob = Boolean(job && ['queued', 'running'].includes(job.status));
+  const availableDurationSeconds = Math.max(
+    0,
+    Math.min(
+      capabilities?.maxClipDurationSeconds ?? 20,
+      Math.max(0, (identityAsset?.durationSeconds ?? 0) - identityStartSeconds),
+      Math.max(0, (targetAsset?.durationSeconds ?? 0) - targetStartSeconds),
+    ),
+  );
+  const sameSourceAndTarget = Boolean(identityAsset && targetAsset && identityAsset.id === targetAsset.id);
+  const latestIdentityFrameTime = Math.max(
+    identityStartSeconds,
+    Math.min(
+      (identityAsset?.durationSeconds ?? identityStartSeconds) - 0.05,
+      identityStartSeconds + Math.max(0, Math.min(durationSeconds, availableDurationSeconds)) - 0.05,
+    ),
+  );
 
   const refreshData = async () => {
     setLoading(true);
@@ -146,7 +162,7 @@ export function ActorMotionTransferPage() {
       setError('Choose a video file for this input.');
       return;
     }
-    const maxUploadBytes = capabilities ? 100 * 1024 * 1024 : 100 * 1024 * 1024;
+    const maxUploadBytes = 100 * 1024 * 1024;
     if (file.size > maxUploadBytes) {
       setError(`This upload is larger than the app’s 100 MB per-file limit (${formatBytes(file.size)}).`);
       return;
@@ -185,8 +201,16 @@ export function ActorMotionTransferPage() {
       setError('Select both a reference video and a target video.');
       return;
     }
-    if (identityAsset.id === targetAsset.id) {
+    if (sameSourceAndTarget) {
       setError('Use two different videos for the reference and target.');
+      return;
+    }
+    if (durationSeconds > availableDurationSeconds) {
+      setError(`The selected time ranges only have ${availableDurationSeconds.toFixed(1)} seconds in common. Shorten the output segment or move the start points.`);
+      return;
+    }
+    if (referenceTimeSeconds < identityStartSeconds || referenceTimeSeconds > latestIdentityFrameTime) {
+      setError('Choose an identity frame inside the selected Video A segment.');
       return;
     }
     if (!rightsConfirmed) {
@@ -432,19 +456,27 @@ export function ActorMotionTransferPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="space-y-1 text-xs text-slate-400">
               Video A start (sec)
-              <input type="number" min="0" max={Math.max(0, (identityAsset?.durationSeconds ?? 0) - 0.1)} step="0.1" value={identityStartSeconds} onChange={(event) => setIdentityStartSeconds(Math.max(0, Number(event.target.value) || 0))} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
+              <input type="number" min="0" max={Math.max(0, (identityAsset?.durationSeconds ?? 0) - 1)} step="0.1" value={identityStartSeconds} onChange={(event) => {
+                const next = Math.max(0, Number(event.target.value) || 0);
+                setIdentityStartSeconds(next);
+                setReferenceTimeSeconds(Math.max(next, referenceTimeSeconds));
+              }} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
             </label>
             <label className="space-y-1 text-xs text-slate-400">
               Video B start (sec)
-              <input type="number" min="0" max={Math.max(0, (targetAsset?.durationSeconds ?? 0) - 0.1)} step="0.1" value={targetStartSeconds} onChange={(event) => setTargetStartSeconds(Math.max(0, Number(event.target.value) || 0))} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
+              <input type="number" min="0" max={Math.max(0, (targetAsset?.durationSeconds ?? 0) - 1)} step="0.1" value={targetStartSeconds} onChange={(event) => setTargetStartSeconds(Math.max(0, Number(event.target.value) || 0))} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
             </label>
             <label className="space-y-1 text-xs text-slate-400">
               Actor identity frame in Video A (sec)
-              <input type="number" min={identityStartSeconds} max={Math.max(identityStartSeconds, (identityAsset?.durationSeconds ?? 0) - 0.05)} step="0.1" value={referenceTimeSeconds} onChange={(event) => setReferenceTimeSeconds(Math.max(identityStartSeconds, Number(event.target.value) || 0))} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
+              <input type="number" min={identityStartSeconds} max={latestIdentityFrameTime} step="0.1" value={referenceTimeSeconds} onChange={(event) => setReferenceTimeSeconds(Math.max(identityStartSeconds, Math.min(latestIdentityFrameTime, Number(event.target.value) || identityStartSeconds)))} disabled={activeJob || !identityAsset} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
             </label>
             <label className="space-y-1 text-xs text-slate-400">
               Output segment (seconds)
-              <input type="number" min="1" max={capabilities?.maxClipDurationSeconds ?? 20} step="0.5" value={durationSeconds} onChange={(event) => setDurationSeconds(Math.max(1, Number(event.target.value) || 1))} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
+              <input type="number" min="1" max={capabilities?.maxClipDurationSeconds ?? 20} step="0.5" value={durationSeconds} onChange={(event) => {
+                const next = Math.max(1, Number(event.target.value) || 1);
+                setDurationSeconds(next);
+                setReferenceTimeSeconds((previous) => Math.min(previous, identityStartSeconds + next - 0.05));
+              }} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
             </label>
           </div>
 
@@ -493,12 +525,12 @@ export function ActorMotionTransferPage() {
 
           <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[11px] leading-5 text-slate-500">
-              Best with one clearly visible person in each clip, similar body proportions, minimal occlusion, and matching clip lengths. Multi-person masks are not supported by the built-in preprocessing.
+              Best with one clearly visible person in each clip, similar body proportions, minimal occlusion, and matching clip lengths. Available common duration: {availableDurationSeconds.toFixed(1)}s. Multi-person masks are not supported by the built-in preprocessing.
             </p>
             <button
               type="button"
               onClick={() => void handleSubmit()}
-              disabled={!capabilities?.ready || !identityAsset || !targetAsset || uploadingSlot !== null || submitting || activeJob || !rightsConfirmed}
+              disabled={!capabilities?.ready || !identityAsset || !targetAsset || sameSourceAndTarget || durationSeconds > availableDurationSeconds || uploadingSlot !== null || submitting || activeJob || !rightsConfirmed}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-400 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-sky-950/30 hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {submitting || activeJob ? <Loader2 className="h-4 w-4 animate-spin" /> : <Activity className="h-4 w-4" />}
