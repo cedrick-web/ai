@@ -366,16 +366,22 @@ export function buildWanPreprocessArgs(params: {
     String(params.height),
     '--fps',
     String(params.fps),
-    '--iterations',
-    String(params.maskIterations ?? 3),
-    '--k',
-    String(params.maskKernelSize ?? 7),
-    '--w_len',
-    '1',
-    '--h_len',
-    '1',
   ];
-  if (params.replacement) args.push('--replace_flag');
+  if (params.replacement) {
+    args.push(
+      '--iterations',
+      String(params.maskIterations ?? 3),
+      '--k',
+      String(params.maskKernelSize ?? 7),
+      '--w_len',
+      '1',
+      '--h_len',
+      '1',
+      '--replace_flag',
+    );
+  } else {
+    args.push('--retarget_flag');
+  }
   return args;
 }
 
@@ -717,15 +723,11 @@ export async function executeWanActorMotionTransfer(
       referenceTimeSeconds: input.referenceTimeSeconds,
       maxDurationSeconds: cfg.maxClipDurationSeconds,
     });
-    const targetRotation = targetProbe.rotationDegrees ?? 0;
-    const rotatedTarget = Math.abs(targetRotation % 180) === 90;
-    const displayTargetWidth = rotatedTarget ? targetProbe.height ?? 720 : targetProbe.width ?? 1280;
-    const displayTargetHeight = rotatedTarget ? targetProbe.width ?? 1280 : targetProbe.height ?? 720;
-    const size = chooseWanFrameSize(
-      targetProbe.width ?? 1280,
-      targetProbe.height ?? 720,
-      targetRotation,
-    );
+    // probeMediaFile already swaps width/height for 90/270 degree rotation metadata.
+    // Use its display dimensions directly, otherwise the frame would be rotated twice.
+    const displayTargetWidth = targetProbe.width ?? 1280;
+    const displayTargetHeight = targetProbe.height ?? 720;
+    const size = chooseWanFrameSize(displayTargetWidth, displayTargetHeight);
     const finalCrop = calculateCenterCrop(
       size.width,
       size.height,
