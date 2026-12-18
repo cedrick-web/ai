@@ -99,10 +99,12 @@ test('preprocessor args enable actor segmentation only for the target-scene pass
     height: 720,
     fps: 30,
   };
-  const driverArgs = buildWanPreprocessArgs({ ...shared, replacement: false });
+  const driverArgs = buildWanPreprocessArgs({ ...shared, replacement: false, usePoseRetargeting: true });
+  const noRetargetArgs = buildWanPreprocessArgs({ ...shared, replacement: false, usePoseRetargeting: false });
   const targetArgs = buildWanPreprocessArgs({ ...shared, replacement: true });
   assert.equal(driverArgs.includes('--replace_flag'), false);
   assert.equal(driverArgs.includes('--retarget_flag'), true);
+  assert.equal(noRetargetArgs.includes('--retarget_flag'), false);
   assert.equal(driverArgs.includes('--iterations'), false);
   assert.equal(targetArgs.includes('--replace_flag'), true);
   assert.equal(targetArgs.includes('--retarget_flag'), false);
