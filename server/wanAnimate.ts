@@ -22,6 +22,7 @@ export type WanActorMotionTransferMode = 'replace-target-actor' | 'transfer-refe
 export interface WanAnimateCapabilities {
   configured: boolean;
   ready: boolean;
+  busy: boolean;
   reason: string | null;
   repoReady: boolean;
   checkpointReady: boolean;
@@ -60,6 +61,7 @@ export interface WanActorMotionTransferInput {
   durationSeconds: number;
   prompt: string;
   preserveTargetAudio: boolean;
+  reservationHeld?: boolean;
   useRelighting?: boolean;
   maskIterations?: number;
   maskKernelSize?: number;
@@ -233,6 +235,7 @@ export async function getWanAnimateCapabilities(): Promise<WanAnimateCapabilitie
   return {
     configured,
     ready: failed === undefined,
+    busy: activeWanJob,
     reason: failed?.reason ?? null,
     repoReady,
     checkpointReady,
@@ -651,6 +654,16 @@ async function runPreprocessor(params: {
 
 let activeWanJob = false;
 
+export function reserveWanActorMotionTransfer(): boolean {
+  if (activeWanJob) return false;
+  activeWanJob = true;
+  return true;
+}
+
+export function releaseWanActorMotionTransferReservation(): void {
+  activeWanJob = false;
+}
+
 export async function executeWanActorMotionTransfer(
   input: WanActorMotionTransferInput,
 ): Promise<{
@@ -663,10 +676,16 @@ export async function executeWanActorMotionTransfer(
   cudaDeviceName: string | null;
   cudaMemoryGb: number | null;
 }> {
-  if (activeWanJob) {
-    throw new Error('The local Wan2.2 GPU is already processing another actor-transfer job. Wait for it to finish before starting another.');
+  if (input.reservationHeld) {
+    if (!activeWanJob) {
+      throw new Error('The local Wan2.2 GPU reservation expired before the job started. Submit the render again.');
+    }
+  } else {
+    if (activeWanJob) {
+      throw new Error('The local Wan2.2 GPU is already processing another actor-transfer job. Wait for it to finish before starting another.');
+    }
+    activeWanJob = true;
   }
-  activeWanJob = true;
   const cfg = runtimeConfig();
   let jobDirectory = '';
   try {
