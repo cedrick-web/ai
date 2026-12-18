@@ -2601,7 +2601,6 @@ async function startServer() {
           } catch {
             savedThumbnail = null;
           }
-          const outputProbe = await createRenderWorker(await loadStoredWorkerConfig()).probeMedia(outputPath);
           const outputStat = fs.statSync(outputPath);
           const createdAsset = await createMediaAsset({
             id: assetId,
@@ -2613,10 +2612,10 @@ async function startServer() {
             originalFilename: filename,
             mimeType: 'video/mp4',
             fileSizeBytes: outputStat.size,
-            durationSeconds: outputProbe.durationSeconds ?? result.durationSeconds,
-            width: outputProbe.width ?? result.width,
-            height: outputProbe.height ?? result.height,
-            frameRate: outputProbe.frameRate ?? result.frameRate,
+            durationSeconds: result.durationSeconds,
+            width: result.width,
+            height: result.height,
+            frameRate: result.frameRate,
             processingStatus: 'ready',
             thumbnailPath: savedThumbnail,
             metadata: {
