@@ -52,7 +52,7 @@ export function ActorMotionTransferPage() {
   const [durationSeconds, setDurationSeconds] = useState(4.5);
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
   const [preserveTargetAudio, setPreserveTargetAudio] = useState(true);
-  const [usePoseRetargeting, setUsePoseRetargeting] = useState(true);
+  const [usePoseRetargeting, setUsePoseRetargeting] = useState(false);
   const [useRelighting, setUseRelighting] = useState(true);
   const [maskIterations, setMaskIterations] = useState(3);
   const [maskKernelSize, setMaskKernelSize] = useState(7);
@@ -510,7 +510,7 @@ export function ActorMotionTransferPage() {
               <input type="number" min="0" max={Math.max(0, (identityAsset?.durationSeconds ?? 0) - 1)} step="0.1" value={identityStartSeconds} onChange={(event) => {
                 const next = Math.max(0, Number(event.target.value) || 0);
                 setIdentityStartSeconds(next);
-                setReferenceTimeSeconds(Math.max(next, referenceTimeSeconds));
+                setReferenceTimeSeconds(usePoseRetargeting ? next : Math.max(next, referenceTimeSeconds));
                 setIdentityFramePreview(null);
               }} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
             </label>
@@ -521,7 +521,9 @@ export function ActorMotionTransferPage() {
             <label className="space-y-1 text-xs text-slate-400">
               Actor identity frame in Video A (sec)
               <input type="number" min={identityStartSeconds} max={latestIdentityFrameTime} step="0.1" value={referenceTimeSeconds} onChange={(event) => {
-                setReferenceTimeSeconds(Math.max(identityStartSeconds, Math.min(latestIdentityFrameTime, Number(event.target.value) || identityStartSeconds)));
+                const next = Math.max(identityStartSeconds, Math.min(latestIdentityFrameTime, Number(event.target.value) || identityStartSeconds));
+                setReferenceTimeSeconds(next);
+                if (usePoseRetargeting) setIdentityStartSeconds(next);
                 setIdentityFramePreview(null);
               }} disabled={activeJob || !identityAsset} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white" />
             </label>
@@ -595,11 +597,15 @@ export function ActorMotionTransferPage() {
           {mode === 'transfer-reference-performance' && (
             <div className="rounded-xl border border-white/10 bg-black/20 p-3">
               <label className="flex items-start gap-3 text-sm text-slate-300">
-                <input type="checkbox" checked={usePoseRetargeting} onChange={(event) => setUsePoseRetargeting(event.target.checked)} disabled={activeJob} className="mt-1 h-4 w-4 accent-sky-400" />
+                <input type="checkbox" checked={usePoseRetargeting} onChange={(event) => {
+                  const enabled = event.target.checked;
+                  setUsePoseRetargeting(enabled);
+                  if (enabled) setIdentityStartSeconds(referenceTimeSeconds);
+                }} disabled={activeJob} className="mt-1 h-4 w-4 accent-sky-400" />
                 <span>
                   <span className="font-semibold text-slate-100">Retarget Video A’s pose to the replacement actor</span>
                   <span className="mt-1 block text-[11px] leading-5 text-slate-500">
-                    Recommended when the reference and driving people have different body proportions. Wan’s basic retargeting expects the chosen identity frame and Video A’s first frame to show a front-facing, clearly visible, stretched pose. Turn this off when those starting-pose conditions are not met. Enhanced FLUX retargeting is intentionally not included because it requires another very large model.
+                    Recommended when the reference and driving people have different body proportions. Wan’s basic retargeting expects the chosen identity frame and Video A’s first frame to be the same timestamp and show a front-facing, clearly visible, stretched pose. Enabling this option automatically aligns Video A’s start to the selected identity frame. Turn it off when those starting-pose conditions are not met. Enhanced FLUX retargeting is intentionally not included because it requires another very large model.
                   </span>
                 </span>
               </label>
