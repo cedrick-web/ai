@@ -389,6 +389,11 @@ function runProcess(
       env: {
         ...process.env,
         TOKENIZERS_PARALLELISM: 'false',
+        ...(options.cwd
+          ? {
+              PYTHONPATH: [options.cwd, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
+            }
+          : {}),
       },
     });
     let stderr = '';
