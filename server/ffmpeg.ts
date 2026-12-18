@@ -1397,3 +1397,149 @@ export async function enhanceMediaFileWithFfmpeg(options: {
   await execFileAsync(ffmpegBin, args, { timeout: 120_000, maxBuffer: 12 * 1024 * 1024 });
 }
 
+
+
+/**
+ * Prepare a still reference image for the Wan actor-replacement API.
+ * The provider accepts JPEG/PNG images up to 5 MB and 4096 px per side.
+ */
+export async function prepareActorReplacementIdentityImage(
+  inputPath: string,
+  outputPath: string,
+): Promise<void> {
+  const ffmpegBin = await requireFfmpegBin();
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  await execFileAsync(
+    ffmpegBin,
+    [
+      '-y',
+      '-threads',
+      '0',
+      '-i',
+      inputPath,
+      '-frames:v',
+      '1',
+      '-vf',
+      "scale=w='min(1024,iw)':h='min(1024,ih)':force_original_aspect_ratio=decrease",
+      '-q:v',
+      '2',
+      '-f',
+      'image2',
+      outputPath,
+    ],
+    { timeout: 45_000, maxBuffer: 4 * 1024 * 1024 },
+  );
+  const stat = fs.statSync(outputPath);
+  if (!stat.size || stat.size > 5 * 1024 * 1024) {
+    throw new Error('The selected identity frame could not be prepared below the provider 5 MB image limit.');
+  }
+}
+
+/**
+ * Normalize the target clip to a provider-compatible MP4 while preserving
+ * its original frame cadence and optional audio stream.
+ */
+export async function prepareActorReplacementTargetVideo(
+  inputPath: string,
+  outputPath: string,
+): Promise<MediaProbeResult> {
+  const inputProbe = await probeMediaFile(inputPath);
+  if (!inputProbe.hasVideo || inputProbe.durationSeconds == null) {
+    throw new Error('The target asset must contain a readable video stream.');
+  }
+  if (inputProbe.durationSeconds < 2 || inputProbe.durationSeconds > 30) {
+    throw new Error('Actor replacement accepts target clips between 2 and 30 seconds.');
+  }
+  if (!inputProbe.width || !inputProbe.height || inputProbe.width < 200 || inputProbe.height < 200) {
+    throw new Error('The target video must be at least 200 pixels wide and high.');
+  }
+  const ratio = inputProbe.width / inputProbe.height;
+  if (ratio < 1 / 3 || ratio > 3) {
+    throw new Error('The target video aspect ratio must be between 1:3 and 3:1.');
+  }
+
+  const ffmpegBin = await requireFfmpegBin();
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  await execFileAsync(
+    ffmpegBin,
+    [
+      '-y',
+      '-threads',
+      '0',
+      '-i',
+      inputPath,
+      '-map',
+      '0:v:0',
+      '-map',
+      '0:a?',
+      '-vf',
+      "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p",
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '22',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '160k',
+      '-movflags',
+      '+faststart',
+      outputPath,
+    ],
+    { timeout: 240_000, maxBuffer: 8 * 1024 * 1024 },
+  );
+
+  const stat = fs.statSync(outputPath);
+  if (stat.size > 200 * 1024 * 1024) {
+    throw new Error('The normalized target video exceeds the provider 200 MB limit. Use a shorter or smaller clip.');
+  }
+  const outputProbe = await probeMediaFile(outputPath);
+  if (!outputProbe.hasVideo || outputProbe.durationSeconds == null) {
+    throw new Error('FFmpeg could not validate the normalized target video.');
+  }
+  return outputProbe;
+}
+
+/**
+ * Keep the target clip's original soundtrack while retaining the generated
+ * replacement video. Called only when the target clip has an audio stream.
+ */
+export async function preserveActorReplacementTargetAudio(
+  generatedVideoPath: string,
+  targetVideoPath: string,
+  outputPath: string,
+): Promise<void> {
+  const ffmpegBin = await requireFfmpegBin();
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  await execFileAsync(
+    ffmpegBin,
+    [
+      '-y',
+      '-threads',
+      '0',
+      '-i',
+      generatedVideoPath,
+      '-i',
+      targetVideoPath,
+      '-map',
+      '0:v:0',
+      '-map',
+      '1:a:0',
+      '-c:v',
+      'copy',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '192k',
+      '-shortest',
+      '-movflags',
+      '+faststart',
+      outputPath,
+    ],
+    { timeout: 180_000, maxBuffer: 8 * 1024 * 1024 },
+  );
+}
