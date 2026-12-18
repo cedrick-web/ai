@@ -132,7 +132,7 @@ async function inspectPython(executable: string): Promise<{
 }> {
   const script = [
     'import importlib.util, json, platform, sys',
-    "mods = ['torch', 'torchvision', 'cv2', 'onnxruntime', 'decord', 'diffusers', 'transformers', 'einops', 'imageio']",
+    "mods = ['torch', 'torchvision', 'cv2', 'onnxruntime', 'decord', 'diffusers', 'transformers', 'einops', 'imageio', 'PIL', 'numpy', 'scipy', 'tqdm']",
     'missing = [name for name in mods if importlib.util.find_spec(name) is None]',
     'cuda = False; device = None; memory = None; version = platform.python_version()',
     'try:',
@@ -484,8 +484,6 @@ async function extractIdentityFrame(
       normalizedIdentityVideo,
       '-frames:v',
       '1',
-      '-q:v',
-      '2',
       outputPath,
     ],
     { timeoutMs: 60_000, stage: 'Extracting the identity reference frame' },
@@ -508,7 +506,24 @@ async function remuxTargetAudio(params: {
   targetHasAudio: boolean;
 }): Promise<void> {
   if (!params.targetHasAudio) {
-    fs.copyFileSync(params.generatedVideoPath, params.outputPath);
+    await runProcess(
+      params.ffmpegPath,
+      [
+        '-y',
+        '-i',
+        params.generatedVideoPath,
+        '-t',
+        params.durationSeconds.toFixed(3),
+        '-map',
+        '0:v:0',
+        '-c:v',
+        'copy',
+        '-movflags',
+        '+faststart',
+        params.outputPath,
+      ],
+      { timeoutMs: 10 * 60 * 1000, stage: 'Trimming the generated video to the selected target segment' },
+    );
     return;
   }
   await runProcess(
@@ -533,6 +548,8 @@ async function remuxTargetAudio(params: {
       'aac',
       '-b:a',
       '192k',
+      '-t',
+      params.durationSeconds.toFixed(3),
       '-shortest',
       '-movflags',
       '+faststart',
@@ -638,7 +655,7 @@ export async function executeWanActorMotionTransfer(
     jobDirectory = fs.mkdtempSync(path.join(cfg.workspaceDir, 'actor-transfer-'));
     const normalizedIdentity = path.join(jobDirectory, 'identity-driver.mp4');
     const normalizedTarget = path.join(jobDirectory, 'target-scene.mp4');
-    const referenceImage = path.join(jobDirectory, 'identity-reference.jpg');
+    const referenceImage = path.join(jobDirectory, 'identity-reference.png');
     const identityProcessed = path.join(jobDirectory, 'identity-processed');
     const targetProcessed = path.join(jobDirectory, 'target-processed');
     const combinedInputs = path.join(jobDirectory, 'wan-inputs');
