@@ -432,6 +432,9 @@ export const api = {
     durationSeconds: number;
     prompt: string;
     preserveTargetAudio: boolean;
+    useRelighting: boolean;
+    maskIterations: number;
+    maskKernelSize: number;
     rightsConfirmed: boolean;
   }) =>
     apiFetch<{ job: RenderJobRecord }>('/api/ai/actor-motion-transfer', {
