@@ -134,16 +134,19 @@ export function ActorMotionTransferPage() {
         if (disposed) return;
         const latest = response.jobs.find((candidate) => candidate.id === job.id);
         if (!latest) return;
-        setJob(latest);
+
         if (latest.status === 'succeeded' && latest.outputAssetId) {
           const assetResponse = await api.listAssets(undefined, { limit: 200, offset: 0 });
           if (!disposed) {
+            setJob(latest);
             setAssets(assetResponse.assets);
             setOutputAsset(
               assetResponse.assets.find((asset) => asset.id === latest.outputAssetId) ?? null,
             );
           }
+          return;
         }
+        if (!disposed) setJob(latest);
       } catch {
         // A transient poll failure must not destroy the running job view.
       }
