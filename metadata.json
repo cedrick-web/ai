@@ -1,0 +1,6 @@
+{
+  "name": "AI Video Studio",
+  "description": "Browser-based multitrack video editor, VFX compositing, CGI/Blender orchestration, and AI-assisted production studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
