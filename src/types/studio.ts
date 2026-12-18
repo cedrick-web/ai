@@ -26,7 +26,8 @@ export type JobType =
   | 'ai_image_generation'
   | 'ai_voiceover_generation'
   | 'ai_music_generation'
-  | 'ai_transcription';
+  | 'ai_transcription'
+  | 'actor_replacement';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
