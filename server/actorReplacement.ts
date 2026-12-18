@@ -200,7 +200,7 @@ export async function submitWanActorReplacement(params: {
 }
 
 export interface WanTaskSnapshot {
-  status: 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN';
+  status: 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELED' | 'UNKNOWN';
   videoUrl?: string;
   message?: string;
 }
@@ -215,12 +215,12 @@ export async function getWanActorReplacementTask(taskId: string): Promise<WanTas
   const body = await readJsonResponse(response, 'Checking actor-replacement task');
   const output = body.output || {};
   const rawStatus = String(output.task_status || body.task_status || 'UNKNOWN').toUpperCase();
-  const status = ['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED'].includes(rawStatus)
+  const status = ['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELED'].includes(rawStatus)
     ? rawStatus as WanTaskSnapshot['status']
     : 'UNKNOWN';
   const videoUrl =
+    output.results?.video_url ||
     output.video_url ||
-    output.results?.[0]?.video_url ||
     output.result?.video_url ||
     body.video_url;
   return {
@@ -233,11 +233,14 @@ export async function getWanActorReplacementTask(taskId: string): Promise<WanTas
 export async function downloadWanActorReplacementVideo(videoUrl: string, destinationPath: string): Promise<number> {
   const parsedUrl = new URL(videoUrl);
   if (
-    parsedUrl.protocol !== 'https:' ||
+    !['https:', 'http:'].includes(parsedUrl.protocol) ||
     !parsedUrl.hostname.endsWith('.aliyuncs.com')
   ) {
-    throw new Error('DashScope returned an output URL outside the trusted Alibaba Cloud HTTPS domains.');
+    throw new Error('DashScope returned an output URL outside the trusted Alibaba Cloud domains.');
   }
+  // The provider's API examples may return an HTTP OSS URL. Upgrade it to HTTPS
+  // before fetching; OSS supports TLS and the signed path/query remains intact.
+  parsedUrl.protocol = 'https:';
   const response = await fetch(parsedUrl, { signal: AbortSignal.timeout(180_000) });
   if (!response.ok || !response.body) {
     throw new Error(`Downloading the generated video failed (HTTP ${response.status}).`);
