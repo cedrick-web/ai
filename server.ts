@@ -42,7 +42,7 @@ import {
 import {
   delay,
   downloadWanActorReplacementVideo,
-  getDashScopeActorReplacementTask,
+  getWanActorReplacementTask,
   isDashScopeConfigured,
   submitWanActorReplacement,
   uploadDashScopeTemporaryFile,
@@ -459,11 +459,11 @@ async function runActorReplacementJob(params: {
     });
     await updateRenderJobProgress(jobId, 32);
 
-    let providerResult: Awaited<ReturnType<typeof getDashScopeActorReplacementTask>> | null = null;
+    let providerResult: Awaited<ReturnType<typeof getWanActorReplacementTask>> | null = null;
     const maxPolls = 120;
     for (let attempt = 0; attempt < maxPolls; attempt += 1) {
       await delay(15_000);
-      providerResult = await getDashScopeActorReplacementTask(providerTaskId);
+      providerResult = await getWanActorReplacementTask(providerTaskId);
       const progress = Math.min(88, 34 + Math.floor((attempt / maxPolls) * 54));
       await updateRenderJobProgress(jobId, progress);
       if (providerResult.status === 'SUCCEEDED') break;
