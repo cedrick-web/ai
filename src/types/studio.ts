@@ -241,6 +241,7 @@ export type ActorMotionTransferMode = 'replace-target-actor' | 'transfer-referen
 export interface ActorMotionTransferCapabilities {
   configured: boolean;
   ready: boolean;
+  busy: boolean;
   reason: string | null;
   repoReady: boolean;
   checkpointReady: boolean;
