@@ -102,7 +102,10 @@ test('preprocessor args enable actor segmentation only for the target-scene pass
   const driverArgs = buildWanPreprocessArgs({ ...shared, replacement: false });
   const targetArgs = buildWanPreprocessArgs({ ...shared, replacement: true });
   assert.equal(driverArgs.includes('--replace_flag'), false);
+  assert.equal(driverArgs.includes('--retarget_flag'), true);
+  assert.equal(driverArgs.includes('--iterations'), false);
   assert.equal(targetArgs.includes('--replace_flag'), true);
+  assert.equal(targetArgs.includes('--retarget_flag'), false);
   assert.ok(targetArgs.includes('--resolution_area'));
   assert.ok(targetArgs.includes('1280'));
   assert.ok(targetArgs.includes('720'));
