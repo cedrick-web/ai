@@ -432,6 +432,7 @@ export const api = {
     durationSeconds: number;
     prompt: string;
     preserveTargetAudio: boolean;
+    usePoseRetargeting: boolean;
     useRelighting: boolean;
     maskIterations: number;
     maskKernelSize: number;
