@@ -417,6 +417,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getActorReplacementCapabilities: () =>
+    apiFetch<{
+      configured: boolean;
+      provider: string;
+      model: string;
+      maximumTargetDurationSeconds: number;
+      minimumTargetDurationSeconds: number;
+      maximumTargetFileBytes: number;
+      modes: Array<'wan-std' | 'wan-pro'>;
+      message: string;
+    }>('/api/actor-replacement/capabilities'),
+  createActorReplacement: (payload: {
+    projectId?: string | null;
+    identityVideoAssetId: string;
+    identityImageAssetId: string;
+    targetVideoAssetId: string;
+    mode: 'wan-std' | 'wan-pro';
+    preserveOriginalAudio: boolean;
+    rightsConfirmed: boolean;
+  }) =>
+    apiFetch<{ job: RenderJobRecord }>('/api/actor-replacement', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getUsageEvents: () =>
     apiFetch<{ events: Array<{ id: string; provider: string; model: string | null; feature: string; status: string; createdAt: string }> }>('/api/usage'),
   getAuditLogs: (limit = 40) =>
