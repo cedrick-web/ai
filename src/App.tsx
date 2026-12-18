@@ -15,6 +15,9 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ de
 const AiProductionStudioPage = lazy(() =>
   import('./pages/AiProductionStudioPage').then((m) => ({ default: m.AiProductionStudioPage })),
 );
+const ActorMotionTransferPage = lazy(() =>
+  import('./pages/ActorMotionTransferPage').then((m) => ({ default: m.ActorMotionTransferPage })),
+);
 const ThreeStudioPage = lazy(() =>
   import('./pages/ThreeStudioPage').then((m) => ({ default: m.ThreeStudioPage })),
 );
@@ -101,6 +104,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <AiProductionStudioPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/actor-motion-transfer"
+            element={
+              <ProtectedRoute>
+                <ActorMotionTransferPage />
               </ProtectedRoute>
             }
           />
