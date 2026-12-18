@@ -36,10 +36,6 @@ function formatTime(seconds: number | null): string {
   return `${seconds.toFixed(1)}s`;
 }
 
-function isFinished(job: RenderJobRecord | null): boolean {
-  return Boolean(job && ['succeeded', 'failed', 'cancelled'].includes(job.status));
-}
-
 export function ActorMotionTransferPage() {
   const activeProjectId = useStudioContextStore((state) => state.activeProjectId);
   const identityInputRef = useRef<HTMLInputElement | null>(null);
@@ -56,6 +52,9 @@ export function ActorMotionTransferPage() {
   const [durationSeconds, setDurationSeconds] = useState(4.5);
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
   const [preserveTargetAudio, setPreserveTargetAudio] = useState(true);
+  const [useRelighting, setUseRelighting] = useState(true);
+  const [maskIterations, setMaskIterations] = useState(3);
+  const [maskKernelSize, setMaskKernelSize] = useState(7);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<'identity' | 'target' | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -87,8 +86,11 @@ export function ActorMotionTransferPage() {
       if (!identityVideoAssetId) {
         const firstVideo = assetResult.assets.find((asset) => asset.mimeType.startsWith('video/'));
         if (firstVideo) setIdentityVideoAssetId(firstVideo.id);
-      }
-      if (!targetVideoAssetId) {
+        const secondVideo = assetResult.assets.find(
+          (asset) => asset.mimeType.startsWith('video/') && asset.id !== firstVideo?.id,
+        );
+        if (secondVideo) setTargetVideoAssetId(secondVideo.id);
+      } else if (!targetVideoAssetId) {
         const firstDifferentVideo = assetResult.assets.find(
           (asset) => asset.mimeType.startsWith('video/') && asset.id !== identityVideoAssetId,
         );
@@ -207,6 +209,9 @@ export function ActorMotionTransferPage() {
         durationSeconds,
         prompt,
         preserveTargetAudio,
+        useRelighting,
+        maskIterations,
+        maskKernelSize,
         rightsConfirmed,
       });
       setJob(response.job);
@@ -454,6 +459,28 @@ export function ActorMotionTransferPage() {
               className="w-full resize-y rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2.5 text-sm leading-6 text-slate-100 outline-none focus:border-sky-400"
             />
           </label>
+
+          <div className="grid gap-4 rounded-xl border border-white/10 bg-black/20 p-3 md:grid-cols-2">
+            <label className="space-y-2 text-xs text-slate-300">
+              <span className="flex items-center justify-between gap-3">
+                <span className="font-semibold">Actor mask expansion</span>
+                <span className="font-mono text-sky-300">{maskIterations}</span>
+              </span>
+              <input type="range" min="0" max="8" step="1" value={maskIterations} onChange={(event) => setMaskIterations(Number(event.target.value))} disabled={activeJob} className="w-full accent-sky-400" />
+              <span className="block text-[11px] leading-5 text-slate-500">Expand the actor mask to reduce edge leaks. Larger values may replace more of the original background around the person.</span>
+            </label>
+            <label className="space-y-2 text-xs text-slate-300">
+              <span className="font-semibold">Mask edge size</span>
+              <select value={maskKernelSize} onChange={(event) => setMaskKernelSize(Number(event.target.value))} disabled={activeJob} className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-3 py-2 text-sm text-white">
+                {[3, 5, 7, 9, 11, 13, 15].map((value) => <option key={value} value={value}>{value} px kernel</option>)}
+              </select>
+              <span className="block text-[11px] leading-5 text-slate-500">Tune the dilation kernel to balance subject coverage against preserving fine background edges.</span>
+            </label>
+            <label className="flex items-center gap-3 text-sm text-slate-300 md:col-span-2">
+              <input type="checkbox" checked={useRelighting} onChange={(event) => setUseRelighting(event.target.checked)} disabled={activeJob} className="h-4 w-4 accent-sky-400" />
+              Use Wan relighting LoRA to adapt the replacement actor to the destination scene
+            </label>
+          </div>
 
           <label className="flex items-center gap-3 rounded-xl bg-black/20 p-3 text-sm text-slate-300">
             <input type="checkbox" checked={preserveTargetAudio} onChange={(event) => setPreserveTargetAudio(event.target.checked)} disabled={activeJob} className="h-4 w-4 accent-sky-400" />
