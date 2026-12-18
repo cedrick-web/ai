@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "npx --yes tsx --test src/lib/timeline.test.ts src/lib/validation.test.ts src/lib/colorGrading.test.ts src/lib/cubeLut.test.ts src/lib/threeKeyframes.test.ts src/lib/threeParticles.test.ts src/lib/threeBuilder.test.ts src/lib/studioNavigation.test.ts src/lib/firebaseAuthHelpers.test.ts src/lib/shortcuts.test.ts src/lib/workflows.test.ts server/renderWorker.test.ts server/aiProviders.test.ts server/freeEngines.test.ts server/ffmpeg.test.ts"
+    "test": "npx --yes tsx --test src/lib/timeline.test.ts src/lib/validation.test.ts src/lib/colorGrading.test.ts src/lib/cubeLut.test.ts src/lib/threeKeyframes.test.ts src/lib/threeParticles.test.ts src/lib/threeBuilder.test.ts src/lib/studioNavigation.test.ts src/lib/firebaseAuthHelpers.test.ts src/lib/shortcuts.test.ts src/lib/workflows.test.ts server/renderWorker.test.ts server/aiProviders.test.ts server/freeEngines.test.ts server/ffmpeg.test.ts server/wanAnimate.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
