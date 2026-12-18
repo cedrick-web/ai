@@ -6,7 +6,21 @@ import {
   calculateCenterCrop,
   chooseWanFrameSize,
   resolveWanClipWindow,
+  releaseWanActorMotionTransferReservation,
+  reserveWanActorMotionTransfer,
 } from './wanAnimate.ts';
+
+test('local Wan GPU reservation allows only one actor-transfer job at a time', () => {
+  releaseWanActorMotionTransferReservation();
+  try {
+    assert.equal(reserveWanActorMotionTransfer(), true);
+    assert.equal(reserveWanActorMotionTransfer(), false);
+  } finally {
+    releaseWanActorMotionTransferReservation();
+  }
+  assert.equal(reserveWanActorMotionTransfer(), true);
+  releaseWanActorMotionTransferReservation();
+});
 
 test('Wan frame size follows the target scene orientation', () => {
   assert.deepEqual(chooseWanFrameSize(1920, 1080), {
