@@ -251,6 +251,47 @@ export async function getWanAnimateCapabilities(): Promise<WanAnimateCapabilitie
   };
 }
 
+export interface CenterCropRect {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+}
+
+export function calculateCenterCrop(
+  sourceWidth: number,
+  sourceHeight: number,
+  targetWidth: number,
+  targetHeight: number,
+): CenterCropRect {
+  if (
+    ![sourceWidth, sourceHeight, targetWidth, targetHeight].every(
+      (value) => Number.isFinite(value) && value >= 2,
+    )
+  ) {
+    throw new Error('Video dimensions must be positive and at least 2 pixels.');
+  }
+  const sourceRatio = sourceWidth / sourceHeight;
+  const targetRatio = targetWidth / targetHeight;
+  let width = sourceWidth;
+  let height = sourceHeight;
+
+  if (sourceRatio > targetRatio) {
+    width = Math.floor((sourceHeight * targetRatio) / 2) * 2;
+  } else if (sourceRatio < targetRatio) {
+    height = Math.floor((sourceWidth / targetRatio) / 2) * 2;
+  }
+
+  width = Math.max(2, Math.min(sourceWidth, width));
+  height = Math.max(2, Math.min(sourceHeight, height));
+  return {
+    width,
+    height,
+    x: Math.floor((sourceWidth - width) / 2),
+    y: Math.floor((sourceHeight - height) / 2),
+  };
+}
+
 export function chooseWanFrameSize(width: number, height: number, rotationDegrees = 0): WanFrameSize {
   const rotated = Math.abs(rotationDegrees % 180) === 90;
   const normalizedWidth = rotated ? height : width;
@@ -514,59 +555,58 @@ async function remuxTargetAudio(params: {
   targetStartSeconds: number;
   durationSeconds: number;
   targetHasAudio: boolean;
+  generatedWidth: number;
+  generatedHeight: number;
+  crop: CenterCropRect;
 }): Promise<void> {
-  if (!params.targetHasAudio) {
-    await runProcess(
-      params.ffmpegPath,
-      [
-        '-y',
-        '-i',
-        params.generatedVideoPath,
-        '-t',
-        params.durationSeconds.toFixed(3),
-        '-map',
-        '0:v:0',
-        '-c:v',
-        'copy',
-        '-movflags',
-        '+faststart',
-        params.outputPath,
-      ],
-      { timeoutMs: 10 * 60 * 1000, stage: 'Trimming the generated video to the selected target segment' },
-    );
-    return;
-  }
-  await runProcess(
-    params.ffmpegPath,
-    [
-      '-y',
-      '-i',
-      params.generatedVideoPath,
+  const videoFilter = `crop=${params.crop.width}:${params.crop.height}:${params.crop.x}:${params.crop.y},setsar=1`;
+  const args = [
+    '-y',
+    '-i',
+    params.generatedVideoPath,
+  ];
+  if (params.targetHasAudio) {
+    args.push(
       '-ss',
       params.targetStartSeconds.toFixed(3),
       '-t',
       params.durationSeconds.toFixed(3),
       '-i',
       params.targetVideoPath,
-      '-map',
-      '0:v:0',
-      '-map',
-      '1:a:0?',
-      '-c:v',
-      'copy',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '192k',
-      '-t',
-      params.durationSeconds.toFixed(3),
-      '-shortest',
-      '-movflags',
-      '+faststart',
-      params.outputPath,
-    ],
-    { timeoutMs: 10 * 60 * 1000, stage: 'Restoring target-video audio' },
+    );
+  }
+  args.push(
+    '-t',
+    params.durationSeconds.toFixed(3),
+    '-map',
+    '0:v:0',
   );
+  if (params.targetHasAudio) args.push('-map', '1:a:0?');
+  args.push(
+    '-vf',
+    videoFilter,
+    '-c:v',
+    'libx264',
+    '-preset',
+    'fast',
+    '-crf',
+    '18',
+    '-pix_fmt',
+    'yuv420p',
+  );
+  if (params.targetHasAudio) {
+    args.push('-c:a', 'aac', '-b:a', '192k', '-shortest');
+  } else {
+    args.push('-an');
+  }
+  args.push('-movflags', '+faststart', params.outputPath);
+
+  await runProcess(params.ffmpegPath, args, {
+    timeoutMs: 10 * 60 * 1000,
+    stage: params.targetHasAudio
+      ? 'Cropping to the target aspect ratio and restoring target-video audio'
+      : 'Cropping the generated video to the target aspect ratio',
+  });
 }
 
 async function runPreprocessor(params: {
@@ -660,10 +700,20 @@ export async function executeWanActorMotionTransfer(
       referenceTimeSeconds: input.referenceTimeSeconds,
       maxDurationSeconds: cfg.maxClipDurationSeconds,
     });
+    const targetRotation = targetProbe.rotationDegrees ?? 0;
+    const rotatedTarget = Math.abs(targetRotation % 180) === 90;
+    const displayTargetWidth = rotatedTarget ? targetProbe.height ?? 720 : targetProbe.width ?? 1280;
+    const displayTargetHeight = rotatedTarget ? targetProbe.width ?? 1280 : targetProbe.height ?? 720;
     const size = chooseWanFrameSize(
       targetProbe.width ?? 1280,
       targetProbe.height ?? 720,
-      targetProbe.rotationDegrees ?? 0,
+      targetRotation,
+    );
+    const finalCrop = calculateCenterCrop(
+      size.width,
+      size.height,
+      displayTargetWidth,
+      displayTargetHeight,
     );
 
     jobDirectory = fs.mkdtempSync(path.join(cfg.workspaceDir, 'actor-transfer-'));
@@ -785,6 +835,9 @@ export async function executeWanActorMotionTransfer(
       targetStartSeconds: input.targetStartSeconds,
       durationSeconds: window.durationSeconds,
       targetHasAudio: input.preserveTargetAudio && targetProbe.hasAudio,
+      generatedWidth: size.width,
+      generatedHeight: size.height,
+      crop: finalCrop,
     });
 
     const outputProbe = await probeMediaFile(input.outputPath, ffprobePath);
