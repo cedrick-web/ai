@@ -174,14 +174,17 @@ export function ActorSwapPage() {
         const response = await api.listJobs({ limit: 80 });
         const latest = response.jobs.find((candidate) => candidate.id === job.id);
         if (!latest || cancelled) return;
-        setJob(latest);
         if (latest.status === 'succeeded' && latest.outputAssetId) {
           const assets = await api.listAssets(activeProjectId || undefined, { limit: 100 });
           if (cancelled) return;
           setOutputAsset(assets.assets.find((asset) => asset.id === latest.outputAssetId) || null);
+          setJob(latest);
           setNotice('Actor replacement is complete. The MP4 has been saved to your Media Library.');
-        } else if (latest.status === 'failed') {
-          setError(latest.errorMessage || 'Actor replacement failed. Review the job details and try another clip.');
+        } else {
+          setJob(latest);
+          if (latest.status === 'failed') {
+            setError(latest.errorMessage || 'Actor replacement failed. Review the job details and try another clip.');
+          }
         }
       } catch {
         // A temporary poll failure must not cancel a running provider job.
