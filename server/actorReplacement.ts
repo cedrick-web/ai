@@ -138,7 +138,15 @@ export async function uploadDashScopeTemporaryFile(filePath: string): Promise<st
   });
   const policyBody = await readJsonResponse(policyResponse, 'Requesting temporary media upload credentials');
   const data = policyBody.data as Record<string, any> | undefined;
-  if (!data?.upload_host || !data?.upload_dir || !data?.policy || !data?.signature || !data?.oss_access_key_id) {
+  if (
+    !data?.upload_host ||
+    !data?.upload_dir ||
+    !data?.policy ||
+    !data?.signature ||
+    !data?.oss_access_key_id ||
+    !data?.x_oss_object_acl ||
+    data?.x_oss_forbid_overwrite == null
+  ) {
     throw new Error('DashScope returned incomplete temporary upload credentials.');
   }
 
