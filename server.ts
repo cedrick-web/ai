@@ -33,8 +33,21 @@ import {
   enhanceMediaFileWithFfmpeg,
   extractAudioPeaksWithFfmpeg,
   generateThumbnail,
+  probeMediaFile,
+  prepareActorReplacementIdentityImage,
+  prepareActorReplacementTargetVideo,
+  preserveActorReplacementTargetAudio,
   type AssetLookupRow,
 } from './server/ffmpeg.ts';
+import {
+  delay,
+  downloadWanActorReplacementVideo,
+  getDashScopeActorReplacementTask,
+  isDashScopeConfigured,
+  submitWanActorReplacement,
+  uploadDashScopeTemporaryFile,
+  type WanActorReplacementMode,
+} from './server/actorReplacement.ts';
 import {
   createRenderWorker,
   loadStoredWorkerConfig,
@@ -119,7 +132,7 @@ import type { CapabilitiesStatus, MediaAssetRecord, ProjectRecord, RenderJobReco
 
 dotenv.config();
 
-const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set([
   'video/mp4',
   'video/quicktime',
@@ -389,6 +402,156 @@ function createRateLimiter(options: { windowMs: number; max: number; label: stri
     }
     next();
   };
+}
+
+
+async function runActorReplacementJob(params: {
+  jobId: string;
+  ownerUid: string;
+  projectId: string | null;
+  identityVideoAssetId: string;
+  identityImageAssetId: string;
+  targetVideoAssetId: string;
+  mode: WanActorReplacementMode;
+  preserveOriginalAudio: boolean;
+}) {
+  const { jobId, ownerUid, projectId } = params;
+  const tempDir = path.join(STORAGE_ROOT, 'tmp', `actor-replacement-${jobId}`);
+  try {
+    await markRenderJobRunning(jobId, 'dashscope-actor-replacement');
+    fs.mkdirSync(tempDir, { recursive: true });
+
+    const [identityImageAsset, targetVideoAsset] = await Promise.all([
+      getAssetForUser(params.identityImageAssetId, ownerUid),
+      getAssetForUser(params.targetVideoAssetId, ownerUid),
+    ]);
+    if (!identityImageAsset || !identityImageAsset.mimeType.startsWith('image/')) {
+      throw new Error('The identity reference frame is missing or is not an image.');
+    }
+    if (!targetVideoAsset || !targetVideoAsset.mimeType.startsWith('video/')) {
+      throw new Error('The target video is missing or is not a video.');
+    }
+
+    const identityImagePath = resolveStoragePath(identityImageAsset.bucketId, identityImageAsset.storagePath);
+    const targetVideoPath = resolveStoragePath(targetVideoAsset.bucketId, targetVideoAsset.storagePath);
+    if (!fs.existsSync(identityImagePath) || !fs.existsSync(targetVideoPath)) {
+      throw new Error('One of the selected source media files is no longer available.');
+    }
+
+    const preparedIdentityPath = path.join(tempDir, 'identity-reference.jpg');
+    const preparedTargetPath = path.join(tempDir, 'target-normalized.mp4');
+    await Promise.all([
+      prepareActorReplacementIdentityImage(identityImagePath, preparedIdentityPath),
+      prepareActorReplacementTargetVideo(targetVideoPath, preparedTargetPath),
+    ]);
+    await updateRenderJobProgress(jobId, 18);
+
+    const [identityImageUrl, targetVideoUrl] = await Promise.all([
+      uploadDashScopeTemporaryFile(preparedIdentityPath),
+      uploadDashScopeTemporaryFile(preparedTargetPath),
+    ]);
+    await updateRenderJobProgress(jobId, 28);
+
+    const providerTaskId = await submitWanActorReplacement({
+      identityImageUrl,
+      targetVideoUrl,
+      mode: params.mode,
+    });
+    await updateRenderJobProgress(jobId, 32);
+
+    let providerResult: Awaited<ReturnType<typeof getDashScopeActorReplacementTask>> | null = null;
+    const maxPolls = 120;
+    for (let attempt = 0; attempt < maxPolls; attempt += 1) {
+      await delay(15_000);
+      providerResult = await getDashScopeActorReplacementTask(providerTaskId);
+      const progress = Math.min(88, 34 + Math.floor((attempt / maxPolls) * 54));
+      await updateRenderJobProgress(jobId, progress);
+      if (providerResult.status === 'SUCCEEDED') break;
+      if (providerResult.status === 'FAILED') {
+        throw new Error(providerResult.message || 'The actor-replacement provider reported a failed task.');
+      }
+    }
+
+    if (!providerResult || providerResult.status !== 'SUCCEEDED' || !providerResult.videoUrl) {
+      throw new Error('Actor replacement timed out or the provider did not return a generated video.');
+    }
+
+    const generatedPath = path.join(tempDir, 'generated-video.mp4');
+    await downloadWanActorReplacementVideo(providerResult.videoUrl, generatedPath);
+    await updateRenderJobProgress(jobId, 92);
+
+    const finalPath = path.join(tempDir, 'actor-replacement-final.mp4');
+    const targetProbe = await probeMediaFile(preparedTargetPath);
+    if (params.preserveOriginalAudio && targetProbe.hasAudio) {
+      await preserveActorReplacementTargetAudio(generatedPath, preparedTargetPath, finalPath);
+    } else {
+      fs.copyFileSync(generatedPath, finalPath);
+    }
+
+    const finalProbe = await probeMediaFile(finalPath);
+    if (!finalProbe.hasVideo || !finalProbe.durationSeconds) {
+      throw new Error('The generated replacement file failed its final video validation.');
+    }
+
+    const outputAssetId = crypto.randomUUID();
+    const filename = `actor-replacement-${outputAssetId.slice(0, 8)}.mp4`;
+    const relStoragePath = `${ownerUid}/${projectId || 'library'}/${outputAssetId}/${filename}`;
+    const outputPath = resolveStoragePath('renders', relStoragePath);
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.copyFileSync(finalPath, outputPath);
+
+    const thumbnailRelPath = `${ownerUid}/${projectId || 'library'}/${outputAssetId}/thumb.jpg`;
+    const thumbnailPath = resolveStoragePath('proxy-media', thumbnailRelPath);
+    await generateThumbnail(outputPath, thumbnailPath, 0.25);
+
+    const stat = fs.statSync(outputPath);
+    const createdAsset = await createMediaAsset({
+      id: outputAssetId,
+      ownerUid,
+      projectId,
+      assetType: 'generated_video',
+      bucketId: 'renders',
+      storagePath: relStoragePath,
+      originalFilename: filename,
+      mimeType: 'video/mp4',
+      fileSizeBytes: stat.size,
+      durationSeconds: finalProbe.durationSeconds,
+      width: finalProbe.width,
+      height: finalProbe.height,
+      frameRate: finalProbe.frameRate,
+      processingStatus: 'ready',
+      thumbnailPath: thumbnailRelPath,
+      metadata: {
+        jobId,
+        provider: 'alibaba-model-studio',
+        model: 'wan2.2-animate-mix',
+        mode: params.mode,
+        identityVideoAssetId: params.identityVideoAssetId,
+        identityImageAssetId: params.identityImageAssetId,
+        targetVideoAssetId: params.targetVideoAssetId,
+        preserveOriginalAudio: params.preserveOriginalAudio,
+        targetAudioRestored: params.preserveOriginalAudio && targetProbe.hasAudio,
+        note: 'Identity is supplied from a selected still frame extracted from the identity video; movement and scene come from the target video.',
+      },
+    });
+
+    await completeRenderJobSuccess(jobId, outputAssetId, {
+      outputAssetId,
+      durationSeconds: finalProbe.durationSeconds,
+      width: finalProbe.width,
+      height: finalProbe.height,
+      fileSizeBytes: stat.size,
+      provider: 'alibaba-model-studio',
+      model: 'wan2.2-animate-mix',
+    });
+    console.info('Actor replacement job completed:', jobId, createdAsset.id);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Actor replacement failed unexpectedly.';
+    console.error('Actor replacement job failed:', jobId, message);
+    await completeRenderJobFailure(jobId, 'ACTOR_REPLACEMENT_FAILED', message).catch(() => {});
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 async function startServer() {
@@ -2908,6 +3071,145 @@ async function startServer() {
     } catch (error) {
       console.error('Add review comment failed:', error);
       res.status(500).json({ error: 'Failed to save review comment' });
+    }
+  });
+
+
+  // Two-video actor replacement: still identity frame from clip A + target performance clip B.
+  app.get('/api/actor-replacement/capabilities', requireAuth, (_req: AuthRequest, res) => {
+    res.json({
+      configured: isDashScopeConfigured(),
+      provider: 'Alibaba Cloud Model Studio',
+      model: 'wan2.2-animate-mix',
+      maximumTargetDurationSeconds: 30,
+      minimumTargetDurationSeconds: 2,
+      maximumTargetFileBytes: 200 * 1024 * 1024,
+      modes: ['wan-std', 'wan-pro'],
+      message: isDashScopeConfigured()
+        ? 'Actor replacement provider is configured.'
+        : 'Add DASHSCOPE_API_KEY to the server environment to enable real actor replacement.',
+    });
+  });
+
+  app.post('/api/actor-replacement', requireAuth, aiRateLimit, async (req: AuthRequest, res) => {
+    try {
+      if (!isDashScopeConfigured()) {
+        res.status(503).json({
+          error: 'Actor replacement is not configured. Add DASHSCOPE_API_KEY to the server environment.',
+          code: 'ACTOR_REPLACEMENT_NOT_CONFIGURED',
+        });
+        return;
+      }
+
+      const identityVideoAssetId = String(req.body?.identityVideoAssetId || '').trim();
+      const identityImageAssetId = String(req.body?.identityImageAssetId || '').trim();
+      const targetVideoAssetId = String(req.body?.targetVideoAssetId || '').trim();
+      const projectId =
+        typeof req.body?.projectId === 'string' && req.body.projectId.trim()
+          ? req.body.projectId.trim()
+          : null;
+      const mode = req.body?.mode === 'wan-pro' ? 'wan-pro' : 'wan-std';
+      const preserveOriginalAudio = req.body?.preserveOriginalAudio !== false;
+      const rightsConfirmed = req.body?.rightsConfirmed === true;
+
+      if (!identityVideoAssetId || !identityImageAssetId || !targetVideoAssetId) {
+        res.status(400).json({ error: 'Upload the identity video, extract its reference frame, and upload the target video.' });
+        return;
+      }
+      if (!rightsConfirmed) {
+        res.status(400).json({
+          error: 'Confirm that you have permission to use the people and footage, and consent to processing by Alibaba Cloud Model Studio.',
+        });
+        return;
+      }
+
+      if (projectId && !(await getProjectForUser(projectId, req.user!.uid))) {
+        res.status(404).json({ error: 'Target project not found.' });
+        return;
+      }
+
+      const [identityVideo, identityImage, targetVideo] = await Promise.all([
+        getAssetForUser(identityVideoAssetId, req.user!.uid),
+        getAssetForUser(identityImageAssetId, req.user!.uid),
+        getAssetForUser(targetVideoAssetId, req.user!.uid),
+      ]);
+      if (!identityVideo || !identityVideo.mimeType.startsWith('video/')) {
+        res.status(404).json({ error: 'Identity source video not found in your media library.' });
+        return;
+      }
+      if (!identityImage || !identityImage.mimeType.startsWith('image/')) {
+        res.status(404).json({ error: 'Extracted identity frame not found in your media library.' });
+        return;
+      }
+      if (!targetVideo || !targetVideo.mimeType.startsWith('video/')) {
+        res.status(404).json({ error: 'Target video not found in your media library.' });
+        return;
+      }
+
+      const targetPath = resolveStoragePath(targetVideo.bucketId, targetVideo.storagePath);
+      if (!fs.existsSync(targetPath)) {
+        res.status(404).json({ error: 'Target video file is missing from storage.' });
+        return;
+      }
+      const targetProbe = await probeMediaFile(targetPath);
+      if (
+        !targetProbe.hasVideo ||
+        targetProbe.durationSeconds == null ||
+        targetProbe.durationSeconds < 2 ||
+        targetProbe.durationSeconds > 30
+      ) {
+        res.status(400).json({ error: 'The target clip must be a valid video between 2 and 30 seconds.' });
+        return;
+      }
+      if (!targetProbe.width || !targetProbe.height || targetProbe.width < 200 || targetProbe.height < 200) {
+        res.status(400).json({ error: 'The target clip must be at least 200 pixels wide and high.' });
+        return;
+      }
+      const targetRatio = targetProbe.width / targetProbe.height;
+      if (targetRatio < 1 / 3 || targetRatio > 3) {
+        res.status(400).json({ error: 'The target clip aspect ratio must be between 1:3 and 3:1.' });
+        return;
+      }
+
+      const jobId = crypto.randomUUID();
+      const created = await createRenderJob({
+        id: jobId,
+        ownerUid: req.user!.uid,
+        projectId,
+        inputAssetId: targetVideo.id,
+        jobType: 'actor_replacement',
+        status: 'queued',
+        progress: 0,
+        provider: 'alibaba-model-studio',
+        model: 'wan2.2-animate-mix',
+        requestConfig: {
+          identityVideoAssetId,
+          identityImageAssetId,
+          targetVideoAssetId,
+          mode,
+          preserveOriginalAudio,
+          targetDurationSeconds: targetProbe.durationSeconds,
+        },
+      });
+
+      setImmediate(() => {
+        void runActorReplacementJob({
+          jobId,
+          ownerUid: req.user!.uid,
+          projectId,
+          identityVideoAssetId,
+          identityImageAssetId,
+          targetVideoAssetId,
+          mode,
+          preserveOriginalAudio,
+        });
+      });
+
+      res.status(202).json({ job: mapJobRow(created, null, req.authToken) });
+    } catch (error) {
+      console.error('Create actor replacement job failed:', error);
+      const message = error instanceof Error ? error.message : 'Could not create actor replacement job.';
+      res.status(500).json({ error: message });
     }
   });
 
