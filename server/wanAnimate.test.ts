@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildWanInferenceArgs,
   buildWanPreprocessArgs,
+  calculateCenterCrop,
   chooseWanFrameSize,
   resolveWanClipWindow,
 } from './wanAnimate.ts';
@@ -19,6 +20,27 @@ test('Wan frame size follows the target scene orientation', () => {
     size: '720*1280',
   });
   assert.equal(chooseWanFrameSize(1920, 1080, 90).size, '720*1280');
+});
+
+test('final output crops model padding to preserve the target video aspect ratio', () => {
+  assert.deepEqual(calculateCenterCrop(1280, 720, 4, 3), {
+    width: 960,
+    height: 720,
+    x: 160,
+    y: 0,
+  });
+  assert.deepEqual(calculateCenterCrop(1280, 720, 1, 1), {
+    width: 720,
+    height: 720,
+    x: 280,
+    y: 0,
+  });
+  assert.deepEqual(calculateCenterCrop(1280, 720, 21, 9), {
+    width: 1280,
+    height: 548,
+    x: 0,
+    y: 86,
+  });
 });
 
 test('clip window uses the shorter available source and a reference frame inside Video A', () => {
