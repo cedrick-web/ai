@@ -70,6 +70,8 @@ test('preprocessor args enable actor segmentation only for the target-scene pass
   assert.ok(targetArgs.includes('--resolution_area'));
   assert.ok(targetArgs.includes('1280'));
   assert.ok(targetArgs.includes('720'));
+  assert.ok(targetArgs.includes('3'));
+  assert.ok(targetArgs.includes('7'));
 });
 
 test('Wan inference uses the local open-source replacement pipeline with optional relighting', () => {
