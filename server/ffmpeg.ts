@@ -419,6 +419,29 @@ export async function probeMediaFile(filePath: string, ffprobePathOverride?: str
   return parseFfprobeJsonOutput(stdout);
 }
 
+export function parseFfprobeKeyframesOutput(stdout: string, maxFrames = 120): number[] {
+  try {
+    const parsed = JSON.parse(stdout || '{}') as {
+      frames?: Array<{
+        pkt_pts_time?: string;
+        pts_time?: string;
+        best_effort_timestamp_time?: string;
+      }>;
+    };
+    return (parsed.frames || [])
+      .map((frame) =>
+        [frame.best_effort_timestamp_time, frame.pts_time, frame.pkt_pts_time]
+          .map((value) => Number(value))
+          .find((timestamp) => Number.isFinite(timestamp) && timestamp >= 0),
+      )
+      .filter((timestamp): timestamp is number => typeof timestamp === 'number')
+      .slice(0, maxFrames)
+      .map((timestamp) => Number(timestamp.toFixed(3)));
+  } catch {
+    return [];
+  }
+}
+
 export async function probeMediaKeyframes(
   filePath: string,
   ffprobePathOverride?: string | null,
@@ -436,22 +459,14 @@ export async function probeMediaKeyframes(
         '-skip_frame',
         'nokey',
         '-show_entries',
-        'frame=pkt_pts_time',
+        'frame=pkt_pts_time,pts_time,best_effort_timestamp_time',
         '-of',
         'json',
         filePath,
       ],
       { timeout: 15000, maxBuffer: 4 * 1024 * 1024 },
     );
-    const parsed = JSON.parse(stdout || '{}') as {
-      frames?: Array<{ pkt_pts_time?: string }>;
-    };
-    const timestamps = (parsed.frames || [])
-      .map((f) => Number(f.pkt_pts_time))
-      .filter((t) => Number.isFinite(t) && t >= 0)
-      .slice(0, maxFrames)
-      .map((t) => Number(t.toFixed(3)));
-    return timestamps;
+    return parseFfprobeKeyframesOutput(stdout, maxFrames);
   } catch {
     return [];
   }

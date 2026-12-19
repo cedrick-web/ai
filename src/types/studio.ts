@@ -26,7 +26,8 @@ export type JobType =
   | 'ai_image_generation'
   | 'ai_voiceover_generation'
   | 'ai_music_generation'
-  | 'ai_transcription';
+  | 'ai_transcription'
+  | 'ai_actor_motion_transfer';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
@@ -233,6 +234,29 @@ export interface MediaAssetRecord {
   metadata: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
+}
+
+export type ActorMotionTransferMode = 'replace-target-actor' | 'transfer-reference-performance';
+
+export interface ActorMotionTransferCapabilities {
+  configured: boolean;
+  ready: boolean;
+  busy: boolean;
+  reason: string | null;
+  repoReady: boolean;
+  checkpointReady: boolean;
+  preprocessCheckpointsReady: boolean;
+  ffmpegAvailable: boolean;
+  ffprobeAvailable: boolean;
+  pythonAvailable: boolean;
+  pythonVersion: string | null;
+  requiredModulesReady: boolean;
+  missingPythonModules: string[];
+  cudaAvailable: boolean;
+  cudaDeviceName: string | null;
+  cudaMemoryGb: number | null;
+  maxClipDurationSeconds: number;
+  supportedSizes: string[];
 }
 
 export interface RenderJobRecord {

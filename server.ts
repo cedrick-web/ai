@@ -29,6 +29,13 @@ import {
 } from './server/blender.ts';
 import { generateAi3DObjectBlueprint } from './server/ai3d.ts';
 import {
+  executeWanActorMotionTransfer,
+  getWanAnimateCapabilities,
+  reserveWanActorMotionTransfer,
+  releaseWanActorMotionTransferReservation,
+  type WanActorMotionTransferMode,
+} from './server/wanAnimate.ts';
+import {
   computeWaveformPeaksFromPcm16,
   enhanceMediaFileWithFfmpeg,
   extractAudioPeaksWithFfmpeg,
@@ -2431,6 +2438,282 @@ async function startServer() {
       await completeRenderJobFailure(jobId, 'AI_MUSIC_FAILED', msg).catch(() => {});
       const status = /403|permission|API_KEY_INVALID/i.test(msg) ? 403 : /configured|503|429|quota/i.test(msg) ? 503 : 500;
       res.status(status).json({ error: msg });
+    }
+  });
+
+  app.get('/api/ai/actor-motion-transfer/capabilities', requireAuth, async (_req, res) => {
+    try {
+      const capabilities = await getWanAnimateCapabilities();
+      res.json({ capabilities });
+    } catch (error) {
+      console.error('Wan2.2 capability check failed:', error);
+      res.status(500).json({ error: 'Failed to inspect the local Wan2.2 engine.' });
+    }
+  });
+
+  app.post('/api/ai/actor-motion-transfer', requireAuth, aiRateLimit, async (req: AuthRequest, res) => {
+    const identityVideoAssetId = String(req.body?.identityVideoAssetId || '').trim();
+    const targetVideoAssetId = String(req.body?.targetVideoAssetId || '').trim();
+    const rawMode = String(req.body?.mode || '');
+    const mode: WanActorMotionTransferMode | null =
+      rawMode === 'replace-target-actor' || rawMode === 'transfer-reference-performance'
+        ? rawMode
+        : null;
+    const identityStartSeconds = Number(req.body?.identityStartSeconds ?? 0);
+    const targetStartSeconds = Number(req.body?.targetStartSeconds ?? 0);
+    const referenceTimeSeconds = Number(req.body?.referenceTimeSeconds ?? 0.5);
+    const durationSeconds = Number(req.body?.durationSeconds ?? 4.5);
+    const prompt = String(req.body?.prompt || '').trim().slice(0, 1200);
+    const preserveTargetAudio = req.body?.preserveTargetAudio !== false;
+    const usePoseRetargeting = req.body?.usePoseRetargeting !== false;
+    const useRelighting = req.body?.useRelighting !== false;
+    const maskIterations = Number.isFinite(Number(req.body?.maskIterations))
+      ? Math.max(0, Math.min(8, Math.round(Number(req.body.maskIterations))))
+      : 3;
+    const requestedMaskKernel = Number.isFinite(Number(req.body?.maskKernelSize))
+      ? Math.max(3, Math.min(15, Math.round(Number(req.body.maskKernelSize))))
+      : 7;
+    const maskKernelSize = requestedMaskKernel % 2 === 0
+      ? Math.min(15, requestedMaskKernel + 1)
+      : requestedMaskKernel;
+    const rightsConfirmed = req.body?.rightsConfirmed === true;
+    const projectId =
+      typeof req.body?.projectId === 'string' && req.body.projectId.trim()
+        ? req.body.projectId.trim()
+        : null;
+
+    if (
+      !identityVideoAssetId ||
+      !targetVideoAssetId ||
+      identityVideoAssetId === targetVideoAssetId ||
+      !mode ||
+      !Number.isFinite(identityStartSeconds) ||
+      !Number.isFinite(targetStartSeconds) ||
+      !Number.isFinite(referenceTimeSeconds) ||
+      !Number.isFinite(durationSeconds) ||
+      identityStartSeconds < 0 ||
+      targetStartSeconds < 0 ||
+      referenceTimeSeconds < 0 ||
+      durationSeconds < 1 ||
+      durationSeconds > 60
+    ) {
+      res.status(400).json({ error: 'Choose two different videos and provide valid clip ranges and a transfer mode.' });
+      return;
+    }
+    if (mode === 'transfer-reference-performance' && usePoseRetargeting &&
+      Math.abs(referenceTimeSeconds - identityStartSeconds) > 0.05) {
+      res.status(400).json({
+        error: 'When pose retargeting is enabled, the selected identity frame must match the first frame of Video A. Align the Video A start to the identity frame or disable pose retargeting.',
+        code: 'WAN_RETARGET_REFERENCE_MISMATCH',
+      });
+      return;
+    }
+    if (!rightsConfirmed) {
+      res.status(400).json({
+        error: 'Confirm that you have rights and permission to use both videos and the people shown in them.',
+      });
+      return;
+    }
+
+    let reservationHandedOff = false;
+    try {
+      if (projectId) {
+        const project = await getProjectForUser(projectId, req.user!.uid);
+        if (!project) {
+          res.status(404).json({ error: 'Target project not found.' });
+          return;
+        }
+      }
+
+      const [identityAsset, targetAsset] = await Promise.all([
+        getAssetForUser(identityVideoAssetId, req.user!.uid),
+        getAssetForUser(targetVideoAssetId, req.user!.uid),
+      ]);
+      if (!identityAsset || !targetAsset) {
+        res.status(404).json({ error: 'One or both uploaded video assets could not be found.' });
+        return;
+      }
+      if (!identityAsset.mimeType.startsWith('video/') || !targetAsset.mimeType.startsWith('video/')) {
+        res.status(400).json({ error: 'Both inputs must be uploaded video assets.' });
+        return;
+      }
+
+      const capabilities = await getWanAnimateCapabilities();
+      if (!capabilities.ready) {
+        res.status(503).json({
+          error: capabilities.reason || 'The local Wan2.2 Animate environment is not ready.',
+          code: 'WAN_ANIMATE_NOT_READY',
+          capabilities,
+        });
+        return;
+      }
+      if (durationSeconds > capabilities.maxClipDurationSeconds) {
+        res.status(400).json({
+          error: `This local Wan2.2 setup is configured for clips up to ${capabilities.maxClipDurationSeconds} seconds.`,
+        });
+        return;
+      }
+      if (capabilities.busy || !reserveWanActorMotionTransfer()) {
+        res.status(409).json({
+          error: 'The local Wan2.2 GPU is already processing another actor-transfer job. Wait for it to finish before starting another.',
+          code: 'WAN_ANIMATE_GPU_BUSY',
+        });
+        return;
+      }
+
+      const jobId = crypto.randomUUID();
+      const createdJob = await createRenderJob({
+        id: jobId,
+        ownerUid: req.user!.uid,
+        projectId,
+        inputAssetId: targetAsset.id,
+        jobType: 'ai_actor_motion_transfer',
+        status: 'queued',
+        progress: 0,
+        attempts: 0,
+        provider: 'local-open-source',
+        model: 'Wan2.2-Animate-14B',
+        requestConfig: {
+          identityVideoAssetId,
+          targetVideoAssetId,
+          mode,
+          identityStartSeconds,
+          targetStartSeconds,
+          referenceTimeSeconds,
+          durationSeconds,
+          prompt,
+          preserveTargetAudio,
+          usePoseRetargeting,
+          useRelighting,
+          maskIterations,
+          maskKernelSize,
+          modelLicense: 'Apache-2.0',
+        },
+      });
+
+      await recordAuditLog({
+        ownerUid: req.user!.uid,
+        action: 'ai.actor_motion_transfer_requested',
+        resourceType: 'render_job',
+        resourceId: jobId,
+        details: { mode, identityVideoAssetId, targetVideoAssetId, durationSeconds },
+      });
+
+      setImmediate(async () => {
+        let outputPath = '';
+        try {
+          await markRenderJobRunning(jobId, 'local-wan2.2-animate');
+          await updateRenderJobProgress(jobId, 5);
+          const assetId = crypto.randomUUID();
+          const filename = `actor-motion-transfer-${mode}-${assetId.slice(0, 8)}.mp4`;
+          const relStoragePath = `${req.user!.uid}/${projectId || 'library'}/${assetId}/${filename}`;
+          outputPath = resolveStoragePath('renders', relStoragePath);
+          fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+
+          const result = await executeWanActorMotionTransfer({
+            identityVideoPath: resolveStoragePath(identityAsset.bucketId, identityAsset.storagePath),
+            targetVideoPath: resolveStoragePath(targetAsset.bucketId, targetAsset.storagePath),
+            outputPath,
+            mode,
+            identityStartSeconds,
+            targetStartSeconds,
+            referenceTimeSeconds,
+            durationSeconds,
+            prompt,
+            preserveTargetAudio,
+            usePoseRetargeting,
+            reservationHeld: true,
+            useRelighting,
+            maskIterations,
+            maskKernelSize,
+            onProgress: (progress) => {
+              void updateRenderJobProgress(jobId, Math.max(5, Math.min(99, progress))).catch(() => {});
+            },
+          });
+
+          const thumbnailPath = `${req.user!.uid}/${projectId || 'library'}/${assetId}/thumb.jpg`;
+          let savedThumbnail: string | null = null;
+          try {
+            await generateThumbnail(outputPath, resolveStoragePath('proxy-media', thumbnailPath), 0.25);
+            savedThumbnail = thumbnailPath;
+          } catch {
+            savedThumbnail = null;
+          }
+          const outputStat = fs.statSync(outputPath);
+          const createdAsset = await createMediaAsset({
+            id: assetId,
+            ownerUid: req.user!.uid,
+            projectId,
+            assetType: 'generated_video',
+            bucketId: 'renders',
+            storagePath: relStoragePath,
+            originalFilename: filename,
+            mimeType: 'video/mp4',
+            fileSizeBytes: outputStat.size,
+            durationSeconds: result.durationSeconds,
+            width: result.width,
+            height: result.height,
+            frameRate: result.frameRate,
+            processingStatus: 'ready',
+            thumbnailPath: savedThumbnail,
+            metadata: {
+              generatedBy: 'Wan2.2-Animate-14B',
+              modelLicense: 'Apache-2.0',
+              engine: 'local-open-source',
+              transferMode: mode,
+              identityVideoAssetId,
+              targetVideoAssetId,
+              referenceTimeSeconds,
+              identityStartSeconds,
+              targetStartSeconds,
+              preserveTargetAudio,
+              poseRetargetingEnabled: mode === 'transfer-reference-performance' && usePoseRetargeting,
+              relightingEnabled: useRelighting,
+              maskIterations,
+              maskKernelSize,
+              cudaDeviceName: result.cudaDeviceName,
+              cudaMemoryGb: result.cudaMemoryGb,
+              motionSource: mode === 'transfer-reference-performance' ? 'identity-video' : 'target-video',
+            },
+          });
+
+          await completeRenderJobSuccess(jobId, createdAsset.id, {
+            provider: 'local-open-source',
+            model: 'Wan2.2-Animate-14B',
+            mode,
+            fileSizeBytes: outputStat.size,
+            durationSeconds: result.durationSeconds,
+          });
+          await recordAuditLog({
+            ownerUid: req.user!.uid,
+            action: 'ai.actor_motion_transfer_completed',
+            resourceType: 'media_asset',
+            resourceId: createdAsset.id,
+            details: { jobId, mode, fileSizeBytes: outputStat.size },
+          });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Actor and motion transfer failed.';
+          if (outputPath) {
+            try {
+              fs.rmSync(outputPath, { force: true });
+            } catch {
+              // Ignore cleanup failures after an unsuccessful render.
+            }
+          }
+          await completeRenderJobFailure(jobId, 'ACTOR_MOTION_TRANSFER_FAILED', message).catch(() => {});
+          releaseWanActorMotionTransferReservation();
+          console.error('Actor and motion transfer failed:', error);
+        }
+      });
+      reservationHandedOff = true;
+
+      res.status(202).json({ job: mapJobRow(createdJob, null, req.authToken) });
+    } catch (error) {
+      if (!reservationHandedOff) releaseWanActorMotionTransferReservation();
+      console.error('Actor and motion transfer request failed:', error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'Could not create actor-transfer job.',
+      });
     }
   });
 

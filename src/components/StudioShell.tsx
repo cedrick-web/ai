@@ -14,6 +14,7 @@ import {
   Palette,
   Settings,
   Sparkles,
+  UsersRound,
   X,
 } from 'lucide-react';
 import {
@@ -35,6 +36,7 @@ interface StudioShellProps {
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Projects', hint: 'Sequences', icon: FolderKanban },
   { to: '/ai-studio', label: 'AI Director', hint: 'Realism & Ads', icon: Sparkles },
+  { to: '/actor-motion-transfer', label: 'Actor & Motion Transfer', hint: 'Wan2.2 · Local AI', icon: UsersRound },
   { to: '/workflows', label: 'Workflows & Bible', hint: 'Pipelines & Rules', icon: GitBranch },
   { to: '/assets', label: 'Media Library', hint: 'Clips & Stills', icon: HardDrive },
   { to: '/renders', label: 'Render Queue', hint: 'Cloud Exports', icon: ListVideo },

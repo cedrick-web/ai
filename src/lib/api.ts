@@ -4,6 +4,8 @@ import type {
   AiDirectorResponse,
   AiEditPlanResponse,
   AiProviderModelInfo,
+  ActorMotionTransferCapabilities,
+  ActorMotionTransferMode,
   AiStoryboardResponse,
   AuditLogRecord,
   CapabilitiesStatus,
@@ -417,6 +419,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getActorMotionTransferCapabilities: () =>
+    apiFetch<{ capabilities: ActorMotionTransferCapabilities }>('/api/ai/actor-motion-transfer/capabilities'),
+  createActorMotionTransfer: (payload: {
+    projectId?: string | null;
+    identityVideoAssetId: string;
+    targetVideoAssetId: string;
+    mode: ActorMotionTransferMode;
+    identityStartSeconds: number;
+    targetStartSeconds: number;
+    referenceTimeSeconds: number;
+    durationSeconds: number;
+    prompt: string;
+    preserveTargetAudio: boolean;
+    usePoseRetargeting: boolean;
+    useRelighting: boolean;
+    maskIterations: number;
+    maskKernelSize: number;
+    rightsConfirmed: boolean;
+  }) =>
+    apiFetch<{ job: RenderJobRecord }>('/api/ai/actor-motion-transfer', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getUsageEvents: () =>
     apiFetch<{ events: Array<{ id: string; provider: string; model: string | null; feature: string; status: string; createdAt: string }> }>('/api/usage'),
   getAuditLogs: (limit = 40) =>
